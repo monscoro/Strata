@@ -1,5 +1,8 @@
 // src/prefill/prefill.cpp - see include/strata/prefill/prefill.hpp.
 #include "strata/kernels/fused_gr.hpp"
+#if defined(STRATA_HAVE_KV_QSEC)
+#include "strata/kernels/kv_qsec.hpp"
+#endif
 #include "strata/prefill/prefill.hpp"
 #include "strata/prefill/lm_walk_rule.hpp"
 #include "strata/prefill/copy_events.hpp"
@@ -5340,6 +5343,11 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         rope(m.q, T, kNHead, kHeadDim, kQW, p0, strata::kernels::rope_scaling(), m.cs);
                     }
                     if (st.kv_rot) strata::kernels::fwht256_inplace_cuda(m.q, T * kNHead, m.cs);
+#if defined(STRATA_HAVE_KV_QSEC)
+                    // the research hook (STRATA_KV_QSEC): the query second moment in the frame the KV
+                    // cache lives in - the measurement behind the "Hessian subspace" question.
+                    if (st.kv_rot) strata::kernels::kv_qsec_accum(m.q, T * kNHead, kHeadDim, (int) l, m.cs);
+#endif
                     if (qsa_fuse_nr()) {
                         rms_rope_rows(m.q_idx, kIdxQW, kIdxK, m.q_idx, kIdxQW, (const float*) wiqn->data, T, kIdxQHeads, kIdxK, EPS, p0, strata::kernels::rope_scaling(), m.cs);
                     } else {
@@ -8123,6 +8131,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
         }
         std::fprintf(stderr, "strata prefill: GDN_HASH %s\n", line.c_str());
     }
+#if defined(STRATA_HAVE_KV_QSEC)
+    strata::kernels::kv_qsec_dump();
+#endif
     return true;
 }
 

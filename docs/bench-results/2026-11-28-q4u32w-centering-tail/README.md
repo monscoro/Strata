@@ -155,6 +155,29 @@ der Schritt wird **pro Block gefittet** (kUniformLs), der frühere max|x|-Schrit
 aus der Kampagne vom 10.11.) ist hier gar nicht mehr im Spiel. Der Hebel ist im Codec gross und im Modell
 klein; genau das ist der Befund, an dem T1 und T2 gescheitert sind.
 
+## 7. Dritte Messung: die zum Text passende Tabelle (29.11.2026)
+
+Der Verdacht nach dem ersten Lauf: der Massenpreis (+0,023409 nats auf 99 % der Positionen) sei ein
+**Tabellen-Mismatch** — die cwe-4k-Tabelle passt nicht zum 128K-Text, also schiebt das Abziehen einen
+Fremd-Bias in die Zellen. Der Test: eine Tabelle aus **den ersten 4.095 Zellen des 128K-Textes selbst**
+(`center-table-t1slice.bin`), ein Arm (131.060 Positionen, 4.689,1 s, Binary `3f3a336a…`).
+
+| Arm | mean KL | KL p99 | > 1,0 | Δ Tail (schlechteste 1 %) | Δ Masse (übrige 99 %) | Δ Mittel |
+|---|---:|---:|---:|---:|---:|---:|
+| `q4u32w` (ohne C) | 0,069493 | 1,9844 | 1.854 | 0 | 0 | 0 |
+| `q4u32w-c` (cwe-4k-Tabelle) | 0,069453 | 2,0187 | 1.869 | −2,322556 | +0,023409 | −0,000040 |
+| `q4u32w-c` (Tabelle aus dem 128K-Text) | 0,069982 | 1,9950 | 1.849 | −2,251217 | +0,023223 | **+0,000489** |
+
+**Die passende Tabelle ändert nichts Wesentliches:** der Tail-Gewinn ist derselbe (−2,25 gegen −2,32), der
+Massenpreis derselbe (+0,0232 gegen +0,0234), und das Mittel ist sogar minimal **schlechter** als mit der
+fremden Tabelle (+0,000489 gegen −0,000040). Der Mismatch ist also **nicht** die Ursache des Massenpreises.
+
+**Warum die zum Text passende Tabelle trotzdem nicht hilft:** sie deckt die ersten 4.095 von 131.060
+Zellen ab; die Statistik des Textes **driftet** über den Kontext, die Tabelle ist am Ende nicht mehr
+passend. Auf `v1` (1.000-Token-Segmente, dort deckt die Tabelle **alles** ab) war der Effekt entsprechend
+eindeutig positiv (Mittel −0,003523, p99 −14,8 %) — die Zentrierung hilft also bei **kurzen** Kontexten
+und ist bei 128K ein Nullsummenspiel. Für den Zweck des PRs (lange Kontexte) ist sie damit geschlossen.
+
 ## 6. Was diese Stufe nicht behauptet
 
 - Kein Wechsel des Default: die Stufe misst einen Hebel; `q4u32w` bleibt eine Opt-in-Wahl.

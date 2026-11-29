@@ -1,4 +1,7 @@
 #include "strata/core/logit_bias.hpp"
+#if defined(STRATA_HAVE_KV_QSEC)
+#include "strata/kernels/kv_qsec.hpp"
+#endif
 // src/program/generate.cpp - P2.S6: `strata generate`.
 //
 // THE DRIVER, and the first program in this project that answers a question.  Everything below it is a
@@ -5061,6 +5064,14 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "strata generate: the centering is on: %d layers' offsets from %s (K and V, per KV head and channel)\n",
                      centries, cpath);
     }
+#if defined(STRATA_HAVE_KV_QSEC)
+    // The research hook (STRATA_KV_QSEC): the prompt path accumulates the query second moment per layer
+    // and writes it out.  Off unless the variable is set; nothing else changes.
+    if (const char* qsec_path = std::getenv("STRATA_KV_QSEC")) {
+        const strata::core::ModelGeometry& qg = strata::core::kCompiledGeometry;
+        strata::kernels::kv_qsec_init((int) qg.n_layers, (int) qg.head_dim, qsec_path);
+    }
+#endif
     if (o.kv_resident < 0) {
         std::fprintf(stderr, "strata generate: --kv-resident must be >= 0\n");
         return 2;

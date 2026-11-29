@@ -243,6 +243,42 @@ Weg, den die Systemeute beschreiten. Die Literatur zieht stattdessen zwei andere
   Invariantenprobleme entstehen nicht; der Preis ist Produktarbeit (Template-Vektoren, Snapshot-Disziplin
   für „centered states", die unser eigenes Format-Problem reproduzieren).
 
+## 11. (f) gemessen: die Schranke für eine bessere Rotation (29.11.2026)
+
+Der Vorschlag aus §10 (SAW-INT4s Hessian-Variante) wurde **nicht** geraten, sondern gemessen — mit einem
+Research-Hook im Engine (Fork, `STRATA_KV_QSEC=<file>`, aus per Default, **nur** in der Research-Distribution):
+der Prompt-Pfad sammelt je Layer die **Query-Sekundärmatrix** `Q = E[(Hq)(Hq)ᵀ]` im Frame, in dem der
+KV-Cache liegt (nach der Hadamard-Rotation), und schreibt sie aus. Dazu aus dem 4k-Dump die
+**Fehlerprofile** `D = diag(var)` des 4-Bit-Writers je Kanal. Die Literatur-Grösse ist
+`L_ℓ = δkᵀ M_ℓ δk`, im Erwartungswert `tr(Q D)`; die Frage ist, wie weit eine Rotation davon
+wegkommen kann.
+
+| | K | V |
+|---|---:|---:|
+| Ist-Zustand `tr(Q D)` (die Hadamard) | Referenz | Referenz |
+| **billigste** Variante: die beste Kanal-Permutation | **97,7 %** | **95,9 %** |
+| **beste** mögliche orthogonale Rotation (von-Neumann-Schranke) | **89,8 %** | **80,1 %** |
+| Anisotropie der Query-Energie (max/mean je Kanal) | 1,8–5,3 | 1,8–5,3 |
+| Anisotropie des Fehlerprofils (max/mean) | 1,1–1,8 | 1,2–1,8 |
+
+**Der Spielraum ist 10–20 % auf der Grösse, die die Literatur optimiert** — und die billige Variante
+(Permutation) holt 2–4 %. Zum Vergleich: die Kalibrierung senkte den **Block-MSE** um 30–60 % und bewegte
+das **Mean-KL** um 0,00004 nats, also um 0,06 % — die KL ist rund **dreihundertfach** unempfindlicher
+gegenüber der Fehlerenergie als der MSE. Eine 20-%-Verbesserung der Fehlerenergie wäre danach rund
+**0,00002 nats** im Mean-KL: eine Grössenordnung unter der Auflösung des Paar-Tests (0,00263 nats) und
+ohne Wirkung auf den p99.
+
+**Damit ist (f) ein Gegenbeweis, kein Unentschieden:** die Hadamard-Rotation ist für unseren Codec bereits
+nahe an der theoretisch erreichbaren Grenze, und die Literatur selbst misst die gelernte Query-Rotation
+**schlechter** als die reine Hadamard (SAW-INT4, Tabelle 2: „Hessian+BDR-128" 65,52 gegen „BDR-128"
+73,11 auf Qwen3-4B; auf Llama-2-70B 65,22 gegen 68,84). Eine eigene Implementierung hinter einem
+Compiler-Define hätte also nichts zu zeigen.
+
+**Grenzen dieser Schranke:** (i) sie hält das Fehlerprofil `D` **fest**, obwohl eine andere Rotation es
+verändert (die Änderung ist zweiter Ordnung und in beide Richtungen möglich); (ii) `tr(Q D)` ist die
+Logit-Fehler-Energie im Erwartungswert, nicht die KL; (iii) Query-Matrix und Fehlerprofil stammen aus
+denselben 4.095 Zellen des 128K-Textes (konsistent, aber ein Text).
+
 ## Quellen
 
 - Zirui Liu et al., *KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache*, ICML 2024 — https://arxiv.org/abs/2402.02750
