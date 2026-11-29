@@ -131,4 +131,7 @@ als Ergebnis.
 **Update (29.11.2026):** die Antwort ist gekommen und steht als externe Einschätzung in
 `KV_MEAN_CALIBRATION_SURVEY.md` §12. Daraus folgen ein Kriterium (§13) und ein Mechanismustest (§14).
 Das Kriterium ist an sechs vorhandenen Paaren geprüft und als Tor verworfen worden; die Mail selbst
-bleibt hier unverändert als damaliger Entwurf stehen.
+bleibt hier unverändert als damaliger Entwurf stehen. Eine zweite externe Analyse liegt als
+`Kollege-Gerds-KV-Cache-Quantisierungsanalyse.pdf` vor (Gemini-Transcript) und ist in §15 des
+Surveys einsortiert; sie empfiehlt denselben Oracle-Test, und ihre Regressions-Erklärung wurde mit
+unseren eigenen Zahlen nachgerechnet.

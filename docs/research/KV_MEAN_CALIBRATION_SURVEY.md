@@ -353,6 +353,14 @@ netto −0,0092 nats im gepaarten Mittel (95 % [−0,01240, −0,00602]). Ein �
 als Tor ist für einen Tail-Hebel die falsche Bedingung; es war für die Zentrierung formuliert, deren
 Mittel flach war.
 
+**Eine zweite Einschränkung des Tail-Mittels (§15, mit unseren Zahlen nachgerechnet):** die
+Auswahl der schlechtesten 1 % nach KL_B ist anfällig für Regression zur Mitte. Auf dem 128K-C-Paar
+ist ρ(KL_A, KL_B) = 0,5678 bei fast gleichen Varianzen (0,9902); die Regression sagt für die
+ausgewählten Positionen 3,1497 nats unter C vor, gemessen sind 3,1723 — der grösste Teil des
+„Tail-Gewinns" ist damit durch die Auswahl selbst erklärt, während der marginale p99 steigt und
+das Mittel flach bleibt. Ein Tail-Mittel nach KL_B ist deshalb **beschreibend, kein kausaler
+Qualitätsgewinn**; genau deshalb bleibt es in S2 unter dem G1-validierten Mittel-Gate.
+
 **Revision S2 (post hoc aus diesen sechs Paaren, noch nicht übernommen):** das G1-validierte
 **gepaarte Mittel mit 95-%-Intervall bleibt das Tor** (`mean < 0`, obere Grenze < 0); der
 **Tail-Mittelwert wird zum Steuerungssignal**, nicht zum Tor; Masse, p99 und Top-1-Flips werden
@@ -397,6 +405,36 @@ V-Kompensation oder in der Gewichtung, nicht im Support.
 
 **Stand:** M0 **nicht gelaufen**, M1 **nicht implementiert**. Beide Absätze sind Protokoll, kein
 Ergebnis. Die Preise sind geschätzt: M0 zwei kurze Dump-Läufe, M1 ein Build plus zwei Läufe.
+
+Gerd empfiehlt denselben Oracle-Test (§15) und schlägt das 2×2-Design
+`(fp16-Auswahl, quantisierte Auswahl) × (ohne C, mit C)` vor. Das erweitert M1 um die
+C-Arme und ist als Variante des Protokolls notiert, nicht als zusätzliches Tor. **Vor** einem
+Freeze bleibt M0: die Selektions-IDs werden gedumpt und verglichen (Jaccard-Overlap); kostet
+keinen Kernel. Sein Vorschlag „Top-68/72 als Puffer" und die gewichtete Schritt-Anpassung sind
+nicht geprüft und kommen nicht in diesen PR.
+
+## 15. Gerds Analyse (PDF, 29.11.2026): externe Einschätzung, teils nachgerechnet
+
+Das PDF `Kollege-Gerds-KV-Cache-Quantisierungsanalyse.pdf` ist ein **Google-Gemini-Transcript**,
+das Gerd uns weitergegeben hat (URL im PDF, 29.11.26 19:37). Es ist **externe Analyse**: kein
+eigener Lauf, keine von uns geprüfte Literatur, und der beigefügte C++-Code ist ein Entwurf
+(an der gezeigten Stelle fehlt ein Semikolon) — er wird nicht übernommen. Was daraus trägt:
+
+| Gerds Punkt | Standing in unserem Baum |
+|---|---|
+| 79,1 % der mittleren KL kommen aus dem schlechtesten 1 % | Stimmt mit unseren TSVs: 0,01 × 5,494563 / 0,069493 = 79,1 %. Passt zu den 70,9–85,5 %, die wir schon gemessen haben (`2026-10-25-e4-error-shape/`). |
+| Tail/Masse-Split ist **Regression zur Mitte** bei annähernd gleicher marginaler Verteilung; die Sortierung nach „ohne C" wählt genau die Positionen, die unter „mit C" zurückfallen | **Mit unseren Zahlen nachgerechnet** (Offline-Arithmetik auf den 128K-TSVs, kein neuer Lauf): ρ(KL_A, KL_B) = 0,5678, corr(ΔKL, KL_B) = −0,4690, Varianzverhältnis 0,9902. Vorhersage für die mit-C-KL auf dem schlechtesten 1 %: 3,1497; gemessen 3,1723 (Residuum +0,0225, 0,7 %). Vorhersage für die übrigen 99 %: 0,038161; gemessen 0,038101. Die Erklärung ist quantitativ konsistent. Der marginale p99 steigt trotzdem (1,9837 → 2,0186), der Mittelwert bleibt flach: C bringt damit **keinen** nachweisbaren Netto-Gewinn. Für unser Kriterium heisst das: ein Tail-Mittel, das nach KL_B auswählt, ist ein **beschreibendes** Signal und kein kausaler Qualitätsgewinn (§13, S2). |
+| ~1 % Boundary-Flips an Rang 64/65 liefern ~80 % der KL | **Ungeprüft.** Unsere statische Analyse (`qsa.hpp:256-271`) sagt, dass die Selektions-Scores aus gepoolten Indexer-Keys und `q_idx` kommen, nicht aus den quantisierten K/V-Werten; ein direkter Weg „KV-Fehler → Flip" existiert in derselben Schicht nicht. Ein indirekter Weg über frühere Schichten ist möglich. Gemessen ist ein Flip nicht — deshalb M0 in §14. |
+| „Top-64"-Blöcke, Jaccard-Overlap `/64` | **Falsche Geometrie für dieses Modell** (statische Analyse): die Auswahl hat `idx_top_k = 2048`, `idx_block = 4`, also Breite 2051 Zellen (`geometry.hpp:45-46`, `qsa.hpp:131-140`). Unsere 64 sind die exakten Sink-Zellen des Fensters, nicht die Anzahl der ausgewählten Blöcke. Ein Jaccard-Overlap müsste über 2051, nicht über 64 normalisiert werden. |
+| Primär marginale KL-p99/p99.9 und CVaR99 | Wie bei Dave: p99 **fällt bei uns durch die G1-Prüfregel** (zertifizierter Verlust +0,07562, Intervall berührt 0; ρ = 0,989); CVaR99 ist als Ranginstrument redundant (ρ = 0,982). Marginale Kennzahlen bleiben im Bericht, aber kein Tor. |
+| Top-1-Flip und McNemar als Endpunkt | Wie bei Dave: als Diagnose brauchbar, als Endpunkt durch G1 widerlegt. |
+| Oracle-Test, 2×2, und Prüfung, ob der Indexer auf separaten Keys rechnet | Deckungsgleich mit §14; die Indexer-Frage ist durch statische Analyse bereits beantwortet (separate Keys). Der 2×2-Arm mit C ist als Erweiterung notiert. |
+| Top-68/72-Puffer, diag(Q)-gewichtetes LSQ, fp8-Deskriptor, Split-Precision, Hysterese | **Vorschläge ohne Messung.** Das gewichtete LSQ berührt die gleiche (query-gewichtete) Fehlerenergie, die wir in §11 mit der Rotationsschranke und der 780×-Elastizität untersucht haben; die konkrete Schritt-Anpassung ist nicht gemessen. Nichts davon ändert den Default oder diesen PR. |
+
+**Was daraus folgt:** die Regressions-erklärung ist der wichtigste Punkt — sie begrenzt, was unser
+Tail-Mittel überhaupt bedeutet. Der Kausaltest bleibt M0/M1 (§14), jetzt mit Gerds 2×2-Variante
+als Option. Alle literatur- oder modellbezogenen Behauptungen aus dem PDF bleiben extern und
+unverifiziert; keine davon ist als Befund in den PR übernommen.
 
 ## Quellen
 

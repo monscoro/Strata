@@ -131,6 +131,13 @@ Zwei Befunde, die **beschreibend** bleiben: bei den beiden 128K-C-Paaren zeigt p
 (exakter McNemar p ≈ 6,0 · 10⁻⁵). Das ist eine Diagnose, kein Endpunkt: G1 hat `flip` am
 Paritätspaar und `flip_m1` am zertifizierten Verlust scheitern lassen.
 
+**Post-hoc-Einschränkung des Tail-Mittels** (aus Gerds PDF, §15 des Surveys, mit unseren 128K-TSVs
+nachgerechnet): die Auswahl der schlechtesten 1 % nach KL_B ist regressionsanfällig. Für das
+128K-C-Paar gilt ρ(KL_A, KL_B) = 0,5678 bei Varianzverhältnis 0,9902; die Regression sagt 3,1497
+nats unter C vor, gemessen sind 3,1723 — ein Grossteil des Tail-Unterschieds folgt schon aus der
+Auswahl, während der marginale p99 steigt und das Mittel flach bleibt. Das Tail-Mittel bleibt
+deshalb ein Steuerungssignal, kein Beleg für eine echte Verbesserung.
+
 ### Revision S2 — post hoc aus diesen sechs Paaren, **nicht übernommen**
 
 1. **Tor:** das G1-validierte gepaarte Mittel, `mean < 0` **und** obere 95-%-Grenze < 0.
