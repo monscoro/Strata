@@ -23,6 +23,7 @@ QQ = ROOT / "terminal" / "tools" / "quant_quality.py"
 CFG = HERE / "config.json"
 DATA = Path(r"C:\Users\krone\git\Strata-data\bench\2026-11-29-q4u32w-replication")
 CENTER = ROOT / "docs" / "bench-results" / "2026-11-28-q4u32w-centering-tail" / "center-table.bin"
+CENTER_V1 = ROOT / "docs" / "bench-results" / "2026-11-29-q4u32w-replication" / "center-table-v1.bin"
 
 SETS = {
     "v1": (ROOT / "terminal" / "data" / "quant_quality" / "v1" / "set.ids.json", "v1"),
@@ -42,6 +43,8 @@ ARMS = [
     ("q4u32", "q4u32", []),
     ("q4u32w", "q4u32", ["STRATA_KV_WINDOW=1"]),
     ("q4u32w-c", "q4u32", ["STRATA_KV_WINDOW=1", f"STRATA_KV_CENTER={CENTER}"]),
+    # H5 (README section 6): the same arm with the table rebuilt from this set's own cells
+    ("q4u32w-cv1", "q4u32", ["STRATA_KV_WINDOW=1", f"STRATA_KV_CENTER={CENTER_V1}"]),
 ]
 ONLY = [x for x in os.environ.get("REPL_ONLY", "").split(",") if x]
 FORCE = os.environ.get("REPL_FORCE", "") == "1"

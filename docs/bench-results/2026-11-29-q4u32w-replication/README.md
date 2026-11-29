@@ -120,3 +120,79 @@ Mittelwerts liegt hier bei ~0,05 nats, nicht bei 0,0010 (die Streuung der Positi
 Richtungstests. Der fp16-Arm lief unter einem nebenläufigen pytest-Prozess (CPU): die Uhr war
 dadurch verzögert, die Antworten nicht (alle vier Arme mit identischer Engine-Konfiguration:
 `expert cache 1 slots`, gleiche VRAM-Zeile).
+
+## 6. H5: die Kalibrierung auf dem billigen Text selbst (vorregistriert, 29.11.2026)
+
+Die Tabelle des 28.11. stammt aus **cwe-4k s00** (synthetischer RULER-Text). Für `v1` ist sie
+out-of-corpus. Die Frage, die daraus folgt: ist der Massenpreis der Zentrierung (+0,003542 nats auf den
+98 % der Positionen, H3) ein **Tabellen-Mismatch** — die Tabelle passt nicht zum Text, also schiebt das
+Abziehen einen Fremd-Bias in die Zellen — oder ist es die **Antwort des Codecs** auf eine Kalibrierung?
+
+**H5 — die passende Tabelle beseitigt den Massenpreis.** Auf `v1` mit einer aus `v1`s eigenen Zellen
+gebauten Tabelle (`center-table-v1.bin`, 4.995 Zellen je Layer) gilt der Hebel als *nicht* mehr
+text-gebunden, wenn
+
+- der Tail-Gewinn bleibt: der mittlere ΔKL auf den schlechtesten 2 % der Positionen (ohne C) `< 0`, **und**
+- der Massenpreis verschwindet: der mittlere ΔKL auf den übrigen 98 % `≤ 0`,
+
+womit das Gesamt-Mittel des ΔKL negativ würde. Bleibt der Massenpreis `> 0`, auch bei passender Tabelle,
+ist er die Antwort des Codecs und nicht der Text — der Hebel bleibt dann geschlossen.
+
+**Was die passende Tabelle kostet:** sie ist ein Artefakt, das der Nutzer liefern muss (im 128K-Fall: die
+Offsets des eigenen Textes). Das ist Produktarbeit, kein Messproblem, und wird hier **nicht** bewertet.
+
+**Der Test ist billig, weil `v1` billig ist:** 5 Segmente à 1.000 Token, ein Arm ≈ 3,5 min. Die Tabelle
+entsteht aus einem Dump derselben fünf Segmente (`STRATA_KV_Q4_DUMP`), der pro Segment eine Datei
+schreibt (der Dump wird je Engine-Prozess geöffnet) und danach über alle Records gemittelt wird.
+
+**Zusätzlich gemessen (ohne Tor):** wie corpusabhängig ist die Tabelle überhaupt — der Vergleich der
+v1-Tabelle mit der cwe-4k-Tabelle je Layer (Cosine, Rest) und der Block-MSE beider auf dem 128K-Slice
+(Out-of-Text-transfer).
+
+## 7. Ergebnis H5 — die text-passende Tabelle (29.11.2026)
+
+Die v1-Tabelle aus den 4.995 Zellen des natürlichen Textes selbst
+(`center-table-v1.bin`, 12 Layer, 2 Heads × 256 Kanäle) gegen die cwe-4k-Tabelle, derselbe Arm
+(`q4u32w-cv1`, 193,2 s, 4.995 Positionen), Referenz fp16:
+
+| Arm | mean KL | KL p99 | > 1,0 | Δ Tail (schlechteste 2 %) | Δ Masse (übrige 98 %) | Δ Mittel |
+|---|---:|---:|---:|---:|---:|---:|
+| `q4u32` (Grid) | 0,045738 | 0,6340 | 34 | — | — | — |
+| `q4u32w` (Fenster, ohne C) | 0,025383 | 0,3498 | 14 | 0 | 0 | 0 |
+| `q4u32w-c` (cwe-4k-Tabelle, out-of-corpus) | 0,025409 | 0,3422 | 14 | −0,173859 | +0,003542 | +0,000026 |
+| **`q4u32w-cv1` (v1-Tabelle, text-passend)** | **0,021861** | **0,2980** | **12** | **−0,292193** | **+0,002315** | **−0,003523** |
+
+**H5 nach der registrierten Regel: FAIL.** Der Massenpreis verschwindet nicht, er sinkt nur von
++0,003542 auf +0,002315 (−35 %). Der Tail-Gewinn **wächst** von −0,173859 auf −0,292193 (+68 %).
+
+**Der entscheidende Unterschied ist trotzdem sichtbar:** mit der passenden Tabelle ist der Hebel
+**netto positiv** — das Mittel sinkt um 0,003523 nats (0,025383 → 0,021861, **−13,9 %**) und der p99
+sinkt von 0,3498 auf 0,2980 (**−14,8 %**), mit der fremden Tabelle ist er flach (+0,000026, p99
+0,3422). Der Tail-Anteil überwiegt den Massenpreis also nur mit einer zum Text passenden Tabelle.
+
+**Einschränkung, die beim Lesen nicht wegbleibt:** die v1-Tabelle ist **in-sample** (sie ist aus genau
+den Zellen gebaut, die dann bewertet werden); die cwe-4k-Tabelle ist out-of-corpus. Der Vergleich
+mischt deshalb zwei Effekte — den echten Mismatch-Effekt und die In-Sample-Optimierung. Wie gross der
+In-Sample-Anteil ist, muss der 128K-Arm zeigen, dessen Tabelle aus den ersten 4.095 Zellen des
+128K-Textes stammt (`center-table-t1slice.bin`, in-sample nur für diesen Anfang, out-of-sample für die
+restlichen 127.000 Zellen).
+
+### Wie corpusabhängig ist die Tabelle? (ohne Tor)
+
+Vergleich der cwe-4k- mit der v1-Tabelle je Layer und beider Block-MSE auf dem 128K-Slice:
+
+| | Cosine cwe-4k ↔ v1 (je Layer) | \|m\| 4k → v1 | Block-MSE auf dem 128K-Slice (4k-Tabelle) | (v1-Tabelle) |
+|---|---:|---|---:|---:|
+| **K** | **0,387** (0,146–0,634) | 15,7–22,4 → 9,5–20,6 | **−18,9 bis −41,8 %** | **+0,6 bis +13,3 %** |
+| **V** | **0,878** (0,605–0,966) | 6,3–19,6 → 5,1–18,5 | **−34,8 bis −78,7 %** | **−13,4 bis −73,7 %** |
+
+**Das ist der eigentliche Befund:** der **K**-Mittelwert ist **textspezifisch** (zwischen dem
+synthetischen RULER-Text und natürlichem Text nur 0,387 Cosine; die v1-K-Offsets passen sogar nicht
+zum 128K-Text, sie verschlechtern dessen Block-MSE), der **V**-Mittelwert ist dagegen nahezu
+**universell** (0,878). Die cwe-4k-Tabelle passt zum 128K-Text so gut (0,972), weil beide aus derselben
+Generator-Familie stammen.
+
+Für den Hebel heisst das: der K-Teil der Kalibrierung ist ohne laufzeitbezogene Tabelle nicht
+übertragbar, der V-Teil schon. Und der V-Teil ist genau der, der im Modell_output keine Rolle
+spielt (sein Offset wird vom Add-back exakt herausgenommen) — er hilft nur dem Quantisierer. Das ist
+der zweite Grund, warum der Hebel am Ende nicht ankommt.
