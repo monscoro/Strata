@@ -26,6 +26,8 @@ sagen unabhängig, dass die per-Kanal-Behandlung dem **K**-Teil gehört und dem 
 | Anteil an der Blockweite (rotierter Raum) | 57,7 % (K) / 78,1 % (V) | ebd. |
 | Cosine der Offsets: cwe-4k ↔ cwe-128k (gleiche Generator-Familie) | 0,972 (K) / 0,988 (V) | ebd. |
 | Cosine der Offsets: cwe-4k ↔ v1 (synthetisch ↔ natürlich) | **0,387 (K)** / **0,878 (V)** | `2026-11-29-q4u32w-replication/README.md` §7 |
+| Block-MSE mit einer **Layer-Mittel**-Tabelle statt der per-Layer-Tabelle | **+33,21 % (K)** / **+178,27 % (V)** schlechter (0/12 Layer besser) | `2026-11-28-q4u32w-centering-tail/analysis/shared_vs_per_layer.py` |
+| Paar-Cosine der Offsets zwischen den Layern (K) | 0,044 (min −0,127), Rest gegen den Layer-Mittel 94,0 % | ebd. |
 | Endeffekt 128K (statische cwe-4k-Tabelle) | Tail −2,32 nats, Masse +0,023 nats, Mittel +0,000026 | `2026-11-28-q4u32w-centering-tail/README.md` §5 |
 | Endeffekt v1 (text-passende Tabelle) | Tail −0,292, Masse +0,002315, **Mittel −0,003523**, p99 −14,8 % | `2026-11-29-q4u32w-replication/README.md` §7 |
 | Block-MSE mit K vs. mit der passenden Tabelle (128K-Slice) | −31,5 % (K) / −61,6 % (V) | ebd. |
@@ -262,11 +264,18 @@ wegkommen kann.
 | Anisotropie des Fehlerprofils (max/mean) | 1,1–1,8 | 1,2–1,8 |
 
 **Der Spielraum ist 10–20 % auf der Grösse, die die Literatur optimiert** — und die billige Variante
-(Permutation) holt 2–4 %. Zum Vergleich: die Kalibrierung senkte den **Block-MSE** um 30–60 % und bewegte
-das **Mean-KL** um 0,00004 nats, also um 0,06 % — die KL ist rund **dreihundertfach** unempfindlicher
-gegenüber der Fehlerenergie als der MSE. Eine 20-%-Verbesserung der Fehlerenergie wäre danach rund
-**0,00002 nats** im Mean-KL: eine Grössenordnung unter der Auflösung des Paar-Tests (0,00263 nats) und
-ohne Wirkung auf den p99.
+(Permutation) holt 2–4 %. Zum Vergleich, wie träge das KL darauf reagiert: die Kalibrierung senkte den
+**Block-MSE** um 30–60 % und bewegte das **Mean-KL** um 0,00004 nats auf 0,069493, also um 0,058 % — die
+Elastizität `ΔKL/KL ÷ ΔMSE/MSE` ist **0,0013**, die KL bewegt sich also um den Faktor **~780** weniger
+als der MSE (zwischen 570 bei reiner K-Betrachtung und 1.080 bei reiner V-Betrachtung). Eine 20-%-
+Verbesserung der Fehlerenergie wäre danach rund **0,00002 nats** im Mean-KL: eine Grössenordnung unter der
+Auflösung des Paar-Tests (0,00263 nats) und ohne Wirkung auf den p99.
+
+**Dass diese Lücke überhaupt da ist, ist selbst ein Befund, der noch offen steht.** Erste Ordnung sagt
+KL ≈ ½·Var_p(δlogits) ∝ Fehlerenergie — dann müsste sich die KL bei 47 % MSE-Änderung um 47 % bewegen,
+nicht um 0,06 %. Die plausibelste Erklärung ist, dass die KL vom **Selektionsverhalten** (welche Zellen
+der QSA-Indexer liest) dominiert wird und nicht vom Wertfehler der gelesenen Zellen. Solange das nicht
+geklärt ist, ist die Extrapolation von der Kalibrierung auf eine Rotation eine Annahme, keine Messung.
 
 **Damit ist (f) ein Gegenbeweis, kein Unentschieden:** die Hadamard-Rotation ist für unseren Codec bereits
 nahe an der theoretisch erreichbaren Grenze, und die Literatur selbst misst die gelernte Query-Rotation
@@ -274,10 +283,29 @@ nahe an der theoretisch erreichbaren Grenze, und die Literatur selbst misst die 
 73,11 auf Qwen3-4B; auf Llama-2-70B 65,22 gegen 68,84). Eine eigene Implementierung hinter einem
 Compiler-Define hätte also nichts zu zeigen.
 
+**Der Drift-Einwand ist gemessen und entfällt** (29.11.2026): vier Slices des 128K-Textes (Offset 0,
+32.768, 65.536, 126.976), je mit eigenem KV-Dump und eigener Query-Sekundärmatrix, auf demselben Binary:
+
+| | Ergebnis |
+|---|---|
+| Fehlerprofil `D` zwischen den vier Slices (Cosine, je Layer und Tensor) | **min 0,986** |
+| Query-Energie-Profil zwischen den Slices (Cosine der Diagonalen) | **min 0,986** |
+| Fehlerprofil `D`, 128K-Slice gegen cwe-4k | **0,998** (min 0,977) |
+| Fehlerprofil `D`, 128K-Slice gegen v1 (natürlicher Text) | **0,994** (min 0,983) |
+| Permutations-Schranke je Slice | 97,1 % (Spanne 93,0–99,2 %) |
+| von-Neumann-Schranke je Slice | 86,3 % (Spanne 69,3–95,0 %) |
+
+Das Fehlerprofil **driftet nicht** — weder über den Kontext noch über den Text. Die Schranke ist damit kein
+Artefakt der 4.095 Zellen; ihre Spanne (69–95 %) ist Schicht-zu-Schicht-Streuung, kein Drift. Der
+Gegenbefund dazu ist interessant und wichtig: der **Offset** ist textspezifisch (Cosine 0,39 zwischen
+Corpora, Abschnitt §5/§7), das **Fehlerprofil** ist universell. Was über Texte stabil ist, ist also der
+Fehler; was mit dem Text läuft, ist der Mittelwert.
+
 **Grenzen dieser Schranke:** (i) sie hält das Fehlerprofil `D` **fest**, obwohl eine andere Rotation es
 verändert (die Änderung ist zweiter Ordnung und in beide Richtungen möglich); (ii) `tr(Q D)` ist die
-Logit-Fehler-Energie im Erwartungswert, nicht die KL; (iii) Query-Matrix und Fehlerprofil stammen aus
-denselben 4.095 Zellen des 128K-Textes (konsistent, aber ein Text).
+Logit-Fehler-Energie im Erwartungswert, nicht die KL — und **nicht** der p99, der für unseren Codec der
+eigentliche Endpunkt ist (Abschnitt 3c im Survey: Tail und Mittel entkoppeln sich); (iii) die
+Elastizitäts-Extrapolation von §3 stammt von einer anderen Art von Störung (ein Versatz, keine Rotation).
 
 ## Quellen
 

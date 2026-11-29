@@ -18,6 +18,7 @@ namespace {
 float* g_qsec = nullptr;
 int g_layers = 0;
 int g_dim = 0;
+int64_t g_rows = 0;      // the rows seen: the dump warns when nothing was accumulated
 char g_path[1024] = {0};
 
 __global__ void kv_qsec_kernel(const float* __restrict__ q, int rows, int dim, float* __restrict__ M) {
@@ -42,6 +43,8 @@ void kv_qsec_init(int n_layers, int dim, const char* path) {
         std::snprintf(g_path, sizeof(g_path), "%s", path);
     }
     if (g_qsec != nullptr) return;
+    std::fprintf(stderr, "strata: the query second moment is collected from the BATCHED PROMPT PATH only "
+                         "(STRATA_KV_QSEC=%s); a prompt the verify path reads accumulates nothing\n", path);
     g_layers = n_layers > 0 ? n_layers : 1;
     g_dim = dim > 0 ? dim : 1;
     const size_t bytes = (size_t) g_layers * g_dim * g_dim * sizeof(float);
@@ -56,6 +59,7 @@ void kv_qsec_init(int n_layers, int dim, const char* path) {
 void kv_qsec_accum(const float* q, int rows, int dim, int layer, void* stream) {
     if (g_qsec == nullptr || q == nullptr || rows <= 0 || dim <= 0) return;
     if (layer < 0 || layer >= g_layers) return;
+    g_rows += rows;
     float* M = g_qsec + (size_t) layer * g_dim * g_dim;
     kv_qsec_kernel<<<dim, 256, 0, (cudaStream_t) stream>>>(q, rows, dim, M);
 }
@@ -63,6 +67,10 @@ void kv_qsec_accum(const float* q, int rows, int dim, int layer, void* stream) {
 bool kv_qsec_dump() {
     if (g_qsec == nullptr || g_path[0] == 0) return false;
     const char* path = g_path;
+    if (g_rows == 0) {
+        std::fprintf(stderr, "strata: the query second moment has NO rows - this run never used the batched "
+                             "prompt path (or the KV was not rotated), so the file is all zeros\n");
+    }
     const size_t n = (size_t) g_layers * g_dim * g_dim;
     std::vector<float> host(n, 0.0f);
     if (cudaMemcpy(host.data(), g_qsec, n * sizeof(float), cudaMemcpyDeviceToHost) != cudaSuccess) {

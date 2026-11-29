@@ -5065,11 +5065,16 @@ int main(int argc, char** argv) {
                      centries, cpath);
     }
 #if defined(STRATA_HAVE_KV_QSEC)
-    // The research hook (STRATA_KV_QSEC): the prompt path accumulates the query second moment per layer
-    // and writes it out.  Off unless the variable is set; nothing else changes.
+    // The research hook (STRATA_KV_QSEC): the batched prompt path accumulates the query second moment
+    // per layer and writes it out.  Off unless the variable is set; nothing else changes.
     if (const char* qsec_path = std::getenv("STRATA_KV_QSEC")) {
         const strata::core::ModelGeometry& qg = strata::core::kCompiledGeometry;
         strata::kernels::kv_qsec_init((int) qg.n_layers, (int) qg.head_dim, qsec_path);
+    }
+#else
+    if (std::getenv("STRATA_KV_QSEC") != nullptr) {
+        std::fprintf(stderr, "strata: STRATA_KV_QSEC is set, but this build carries no query-second-moment "
+                             "hook (STRATA_HAVE_KV_QSEC is off); nothing is measured\n");
     }
 #endif
     if (o.kv_resident < 0) {
