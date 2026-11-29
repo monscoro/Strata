@@ -216,3 +216,17 @@ Für den Hebel heisst das: der K-Teil der Kalibrierung ist ohne laufzeitbezogene
 übertragbar, der V-Teil schon. Und der V-Teil ist genau der, der im Modell_output keine Rolle
 spielt (sein Offset wird vom Add-back exakt herausgenommen) — er hilft nur dem Quantisierer. Das ist
 der zweite Grund, warum der Hebel am Ende nicht ankommt.
+
+## 8. Engine-Wechsel vor `t2`, vor dem Lauf festgehalten (29.11.2026)
+
+§1 nennt als Engine `3f3a336a…`. Dieses Binary liegt nicht mehr auf der Platte; `config.json`
+zeigt auf den aktuellen Fork-Build `0C78C809EA8C26DF…` (`terminal/engine/strata.exe`, identisch mit
+`build/strata.exe`). Der Unterschied ist der inaktive `STRATA_KV_QSEC`-Forschungshook; keiner der
+Arme setzt diese Variable (statische Analyse).
+
+**Gemessene Äquivalenz statt Annahme:** der `q4u32w`-Arm von `v1` wurde mit dem aktuellen Binary
+erneut gefahren (gleiche IDs, gleicher Env, `quant_quality.py run --prefill 6144 --topk 64`). Die
+neue TSV ist **byte-identisch** mit der aufgezeichneten: beide 5.267.138 B, SHA-256
+`38f55a554a018837049f0577b7d225cada5d735b6e0265614cc503ffc936a8a2`. Das ist eine Prüfung auf
+diesem kleinen Datensatz, kein Beweis für `t2`; das `t2`-Manifest zeichnet die tatsächlich
+verwendete Engine und ihren SHA auf. Die vorregistrierten Regeln H1–H5 bleiben unverändert.
