@@ -19,7 +19,16 @@ Setup: ein 4-Bit-KV-Cache über der Hadamard-Rotation, Schritt **pro 32er-Block 
 kleinste-Quadrate-Passe statt max|x|), plus ein Fenster, das die jüngsten 256 und die ersten 64 Zellen
 jeder QSA-Schicht als exaktes fp16 hält. Bewertet wird teacher-forced über **131.060 Positionen** eines
 128K-Textes, als KL je Position gegen den fp16-Lauf (Top-64-Unterstützung), also ein direkter
-Vergleich der Ausgabeverteilungen.
+Vergleich der Ausgabeverteilungen. Der Codec ist öffentlich: **Pull Request
+[#7431](https://github.com/Niko1221/Strata/pull/7431)** in Strata
+(„[Engine] opt-in q4u32 / q4u32w KV formats: a fitted 4-bit step and the exact-cell window"), er ist
+opt-in und ändert keine Defaults — genau die beiden Formate sind dort implementiert, inklusive des
+Fensters und des gefitteten Schritts.
+
+Zum Einordnen der Zahlen: Modell Swift-Qwen3.8-Flash-Next (IQ3_XXS-Packs), 12 QSA-Schichten, 2 KV-Heads,
+Head-Dimension 256, Blockweite 32 Werte, gemessen auf einer RX 9060 XT (gfx1200, Windows, ROCm 7.2).
+Der Block-MSE ist der Fehler des Writers pro 32er-Block, die KL ist die Ausgabeverteilung gegen fp16 —
+beide auf denselben Zellen.
 
 Der eingeführte Störer ist eine **per-(Schicht, Head, Kanal) konstante Verschiebung** der gespeicherten
 K- und V-Zeilen vor der Rotation (im V-Fall mit exaktem Add-back auf die Ausgabe). Das ist die
@@ -94,6 +103,9 @@ brauchen.
 
 ## Was wir liefern können
 
+- Den **Code**: der Codec ist öffentlich als
+  [PR #7431](https://github.com/Niko1221/Strata/pull/7431) (Strata); die Mess-Harness (`quant_quality`)
+  liegt in demselben Repo.
 - Die **KL-Serien je Position** für drei Arme (fp16, ohne C, mit C) über 131.060 Positionen — also die
   rohe Verteilung, nicht nur die Kennzahlen.
 - Die **Zell-Dumps** (die rotierten K/V-Zeilen) und die **Query-Sekundärmatrizen** je Schicht, damit man
