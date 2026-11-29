@@ -70,6 +70,24 @@ per Kanal mit einem **robusten** Statistic (Median oder getrimmtes Mittel) und *
 Kanäle — nicht mit dem Mittelwert über alles. Das ist die naheliegende Korrektur an unserem eigenen
 Verfahren, und sie ist billig zu testen (Tabelle neu bauen, ein Arm).
 
+**Nur: an unseren Daten ist dieser Hebel nicht existent — der Mittelwert ist nicht ausreisser-getrieben.**
+Gemessen am selben Dump (je Layer und Tensor, Median über die Kanäle):
+
+| Variante der Tabelle | Block-MSE K | Verhält zur Mean-Tabelle |
+|---|---:|---:|
+| keine | — | — |
+| **Mittelwert** (unsere Tabelle) | **−32,98 %** | Referenz |
+| Median über die Token | −32,68 % | −0,3 % Unterschied |
+| getrimmt 10–90 % | −32,93 % | identisch |
+| nur der „Excess" (Mean − Median) | **+0,71 %** | schlechter |
+
+Der Grund: `Median|Mean| / Median|Median| = 0,94 … 1,04` je Layer — der Versatz ist ein **echter,
+token-konstanter Kanalvektor** (ein Bias, kein Ausreisser); der Median und das getrimmte Mittel liefern
+denselben MSE-Gewinn, und die „Excess"-Variante (nur den Ausreisseranteil entfernen) verschlechtert sogar.
+Der Statistik-Hebel existiert also nicht. Der Massenpreis kommt nicht aus einem schlechten Schätzer,
+sondern daraus, dass **jeder** Versatz **jede** Zelle verschiebt — auch die semantischen. Das ist der Punkt,
+an dem die Literatur (nächster Abschnitt) den Hebel anders angeht: **selektiv** statt global.
+
 ## 4. Frage (2): Wird unser Befund korrigiert? — Ja, an drei Stellen
 
 **(a) Der Raum, in dem die K-Kanalstruktur entsteht.** KVQuant analysiert die Keys **vor RoPE**
@@ -149,11 +167,13 @@ Massenpreis**, nicht als freier Gewinn.
 |---|---|---|
 | **(a) Nichts** (Zustand des PRs) | der Hebel bleibt bei 128K mit statischer Tabelle null | 0 |
 | **(b) Statische Tabelle, nur K** (V weglassen) | ~0: der V-Teil ist im Output irrelevant (V-Befund bestätigt) | klein |
-| **(c) Robustes C**: per Kanal Median/getrimmtes Mittel statt Mittelwert, Ausreisser-Kanäle ausgenommen | der Massenpreis sinkt, der Tail-Gewinn bleibt (Hypothese, **nicht** gemessen) | eine Tabelle, ein Arm |
-| **(d) Laufzeit-Offsets** aus den Zellen der eigenen Konversation | der text-abhängige K-Anteil wird passend; literature-konform (Kitty/ZipCache) | zwei Durchgänge über den ersten Prompt-Chunk, Snapshot-Format (+32), Produktarbeit |
-| **(e) Token-Eingriff** (Kitty/ZipCache/InsertQuant) | der Störer wird selektiv statt global behandelt | deutliche Engine-Arbeit; unsere Fenster-Decodierung ist schon eine Token-Eingriffs-Näherung |
+| **(c) Robustes C**: per Kanal Median/getrimmtes Mittel statt Mittelwert, Ausreisser-Kanäle ausgenommen | **gemessen: kein Unterschied** (Median −32,68 % vs. Mean −32,98 % Block-MSE; der Versatz ist token-konstant, kein Ausreisser) — **gestrichen** | — |
+| **(d) Laufzeit-Offsets** aus den Zellen der eigenen Konversation | der text-abhängige K-Anteil wird passend | zwei Durchgänge über den ersten Prompt-Chunk, Snapshot-Format (+32), Produktarbeit — **und §9 sagt: die Systems-Literatur rät davon ab** |
+| **(e) Token-/Kanal-Eingriff** (Kitty/ZipCache/InsertQuant) | der Störer wird selektiv statt global behandelt — die literaturkonforme Richtung | deutliche Engine-Arbeit; unsere Fenster-Decodierung ist schon eine Näherung davon |
+| **(f) Query-seitige Anpassung** (ReadKV, SAW-INT4-Hessian) | der Fehler wird **nicht** durch Verschieben, sondern durch **Formen** geformt: weg von den query-empfindlichen Richtungen (`M_ℓ = E[q qᵀ]` je Layer) bzw. die Leseseite adaptiv (ReadKV: „makes scalar reconstruction depth a query-time access decision while leaving the stored record unchanged") | die gespeicherten Werte bleiben request-unabhängig → das Determinismus-Invariant (§9) bleibt intakt; Kosten: eine Rotation je Layer (offline) bzw. eine Leselogik |
 
-Die Reihenfolge (c) vor (d) ist nicht kosmetisch: (c) ist eine Tabelle und ein Arm, (d) ist ein Design.
+Die Reihenfolge ändert sich damit: **(e) und (f) sind die literaturkonformen Kandidaten**, (c) ist gemessen
+tot, (d) ist durch §9 belastet.
 
 ## 8. Grenzen dieser Recherche
 
@@ -168,6 +188,60 @@ Die Reihenfolge (c) vor (d) ist nicht kosmetisch: (c) ist eine Tabelle und ein A
   diesem Survey nicht abgedeckt — das ist eine Lücke, kein Widerspruch.
 - Die Reconciliation in §5 (statisch vs. online) ist eine **Deutung** zweier Messreihen (unsere
   Corpus-Cosinus, die Transfer-Aussagen der Literatur); sie ist eine Hypothese, kein Beweis.
+- §9 ist eine **Lektüre** der Systems-Kritik, keine eigene Messung: wir haben die dort genannten
+  Kosten nicht nachgemessen.
+
+## 9. Die Runtime-Varianten (ZipCache, Kitty) im Systems-Blick — warum sie problematisch sind
+
+Unsere Option (d) und die beiden Vorbilder (ZipCache: saliente Token **online**; Kitty: dynamischer
+Kanal-Präzisionsboost **online**) rechnen zur Laufzeit **über Token hinweg** — also über Blöcke hinweg, die im
+Paged-Layout nicht zusammenhängen. Dagegen stehen drei Einwände aus der Systems-Literatur:
+
+**(1) Das Layout.** SAW-INT4 (2026) nennt die per-Kanal-Skalen explizit als Bruch mit dem Paged-Layout:
+„Because tokens span non-contiguous blocks, computing shared scaling factors across channels … requires
+highly inefficient cross-block memory access", und zieht daraus das „Token-Wise Imperative": tokenweise
+Quantisierung „avoids cross-block dependencies, and preserves coalesced memory access patterns. It is the
+only paradigm inherently compatible with paged layouts and fused kernels." Ein zur Laufzeit über Blöcke
+geschätzter Kanalwert kostet also nicht nur Rechenzeit, sondern **Memory-Traffic quer über die Blöcke** —
+in einem Pfad, der bereits bandbreitenlimitierend ist.
+
+**(2) Die Determinismus-Invariante.** Vosti (2026) formalisiert deterministische Inferenz: „requests with
+the same prompt and initial sampler state produce bitwise-identical logits at corresponding output positions
+across executions", und bindet die gecachten KV-Werte **an ihre Token-Präfixe** („ties cached KV values to
+their logical token prefixes"). Eine request-abhängige Statistik verletzt beides: (i) ein unter Request A
+quantisierter Präfix ist nicht mehr gleich dem unter Request B neu berechneten Präfix → **Prefix-Caching
+liefert andere Werte als ein frischer Prefill**; (ii) derselbe Prompt in anderer Batch-Zusammensetzung
+liefert andere Logits. Das ist kein Kostenargument, sondern ein **Invariantenbruch** — und er betrifft genau
+die Server, auf denen die Formatwahl entscheidet ist (vLLM, SGLang).
+
+**(3) Die fehlende Wirkung.** Kitty liefert seine Genauigkeit mit „a lightweight runtime pipeline", aber
+der End-to-end-Nutzen ist in der Arbeit selbst der kleinste Teil: bei den getesteten Modellen ist der
+Genauigkeitsbeitrag der Kanal-Präzisionsboost **kleiner** als der einer reinen Rotation ohne ihn
+(SAW-INT4: BDR-128 (K) ≈ BDR-128 (K+V); „more complex methods … provide only marginal additional gains").
+Wir messen dasselbe an unserem Codec: der Block-MSE-Gewinn ist gross, der Modellgewinn ist ein
+Tail-gegen-Masse-Handel.
+
+**Was daraus folgt:** Option (d) (Laufzeit-Offsets) ist **teuer** (Layout, Invariante) und **nicht** der
+Weg, den die Systemeute beschreiten. Die Literatur zieht stattdessen zwei andere Richtungen — siehe §10.
+
+## 10. Was die Literatur stattdessen anbietet (und warum es besser passt)
+
+- **Fehler formen statt Werte verschieben.** SAW-INT4s Hessian-Variante sammelt **Query-Vektoren** und
+  bildet je Layer `M_ℓ = (1/N) Σ qᵢ qᵢᵀ`; daraus kommt der sensitive Unterraum, in den der
+  Quantisierungsfehler `δk` **nicht** zeigen darf (`L_ℓ = δkᵀ M_ℓ δk`), und die daraus gelernte Rotation
+  wird mit der Hadamard composiert. Das ist „runtime application" einer **offline** gelernten, je Layer
+  eigenen Rotation — und es verschiebt **nichts**: die gespeicherten Werte bleiben, nur ihre Richtung im
+  Fehlerraum ändert sich. Für uns heisst das: statt den Offset zu ziehen (der jeden Wert verschiebt) die
+  Rotation so wählen, dass der Fehler **quer** zum sensitiven Unterraum liegt. Das ist mit dem
+  Rotations-Frame kompatibel und greift die Datenabhängigkeit **auf der Query-Seite** ab.
+- **Die Leseseite adaptiv machen, das Speicherbild nicht.** ReadKV (2026): „ReadKV instead makes scalar
+  reconstruction depth a query-time access decision **while leaving the stored record unchanged**." Der
+  gespeicherte Record ist request-unabhängig → das Invariant aus §9 bleibt intakt; adaptiert wird, **wie
+  viele Bits** ein Skalar beim Lesen bekommt, nicht **wie** er gespeichert wurde.
+- **Statisch und selektiv** (Kitty/ZipCache/InsertQuant mit Templates): der Störer wird **selektiv**
+  behandelt, die Statistik ist **vorab** bekannt (Kalibriersatz bzw. Modell-Templates) → Layout- und
+  Invariantenprobleme entstehen nicht; der Preis ist Produktarbeit (Template-Vektoren, Snapshot-Disziplin
+  für „centered states", die unser eigenes Format-Problem reproduzieren).
 
 ## Quellen
 
@@ -184,3 +258,7 @@ Die Reihenfolge (c) vor (d) ist nicht kosmetisch: (c) ist eine Tabelle und ein A
 - Saleh Ashkboos et al., *QuaRot*, NeurIPS 2024 — https://arxiv.org/abs/2404.00456; Zechun Liu et al., *SpinQuant*, 2024 — https://arxiv.org/abs/2405.16406
 - Jinda Jia et al., *SAW-INT4: System-AWare 4-Bit KV-Cache Quantization for Real-World LLM Serving*, 2026 — https://arxiv.org/abs/2604.19157
 - *Alignment Collapse Under KV Cache Quantization: Diagnosis and Mitigation*, 2026 — https://arxiv.org/abs/2606.09864
+- Jinda Jia et al. (SAW-INT4), *System-AWare 4-Bit KV-Cache Quantization for Real-World LLM Serving*, 2026 — https://arxiv.org/abs/2604.19157
+- *Vosti: Specifying, Implementing, and Verifying Deterministic LLM Inference*, 2026 — https://arxiv.org/abs/2609.38981
+- *Read What Matters: Query-Adaptive Quantization for KV Caches (ReadKV)*, 2026 — https://arxiv.org/abs/2610.11245
+- *Lynx: Progressive Speculative Quantization for accelerating KV Transfer in Long-Context Inference*, 2026 — https://arxiv.org/abs/2607.01831

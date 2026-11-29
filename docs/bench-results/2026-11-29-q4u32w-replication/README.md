@@ -149,6 +149,26 @@ schreibt (der Dump wird je Engine-Prozess geöffnet) und danach über alle Recor
 v1-Tabelle mit der cwe-4k-Tabelle je Layer (Cosine, Rest) und der Block-MSE beider auf dem 128K-Slice
 (Out-of-Text-transfer).
 
+## 6b. Nebenbefund: der Mittelwert ist kein Ausreisser-Schätzer (29.11.2026, ohne Lauf)
+
+Der naheliegende Test des Werkzeugs „C" war ein **robuster** Statistic je Kanal (Median oder getrimmtes
+Mittel über die Token statt des Mittelwerts) plus Ausnahme der Ausreisser-Kanäle. Am selben Dump gemessen
+(je Layer und Tensor):
+
+| Variante der Tabelle | Block-MSE K | Verhält zur Mean-Tabelle |
+|---|---:|---:|
+| **Mittelwert** (unsere Tabelle) | **−32,98 %** | Referenz |
+| Median über die Token | −32,68 % | −0,3 % Unterschied |
+| getrimmt 10–90 % | −32,93 % | identisch |
+| nur der „Excess" (Mean − Median) | **+0,71 %** | schlechter |
+
+Der Grund: `Median|Mean| / Median|Median| = 0,94 … 1,04` je Layer — der Versatz ist ein **echter,
+token-konstanter Kanalvektor** (ein Bias, kein Ausreisser). Der Statistik-Hebel existiert also nicht: der
+Massenpreis kommt nicht aus einem schlechten Schätzer, sondern daraus, dass jeder Versatz jede Zelle
+verschiebt. Die literaturkonforme Alternative ist deshalb nicht eine andere Statistik, sondern ein
+**selektiver** Eingriff (Token-/Kanal-Eingriff) oder ein **Fehler-Formen** statt Verschieben — siehe
+`docs/research/KV_MEAN_CALIBRATION_SURVEY.md` §3, §7, §9, §10.
+
 ## 7. Ergebnis H5 — die text-passende Tabelle (29.11.2026)
 
 Die v1-Tabelle aus den 4.995 Zellen des natürlichen Textes selbst
