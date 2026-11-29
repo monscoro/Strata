@@ -122,6 +122,39 @@ schlicht nicht empfindlich genug, und der primäre Tail-Endpunkt zeigt in die fa
 Fat-Tail-Hebel ist bei diesem Codec ausgereizt. Das ist die dritte Messung in dieselbe Richtung (4K
 +0,00321 zugunsten C an der Harness-Auflösung 0,00200; Lloyd nur im p99, McNemar p = 0,18).
 
+## 5. Wie gross ist die Kalibrierung überhaupt? (29.11.2026, aus Tabelle und Dump)
+
+Die Tabelle ist gross: der per-Kanal-Mittelwert ist **mehr als die Hälfte der Signalgrösse** selbst.
+
+| Layer | \|m\| Median (K) | K: C/Signal | K: C/Blockweite | \|m\| Median (V) | V: C/Signal | V: C/Blockweite |
+|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 0,416 | 52,8 % | 54,8 % | 0,128 | 61,5 % | 61,7 % |
+| 7 | 0,356 | 46,8 % | 47,0 % | 0,255 | 75,1 % | 72,1 % |
+| 11 | 0,439 | 54,3 % | 50,6 % | 0,213 | 71,8 % | 75,6 % |
+| 15 | 0,463 | 58,9 % | 62,6 % | 0,398 | 86,9 % | 89,3 % |
+| 19 | 0,489 | 59,1 % | 60,2 % | 0,243 | 75,4 % | 72,6 % |
+| 23 | 0,488 | 52,4 % | 54,4 % | 0,334 | 83,6 % | 80,8 % |
+| 27 | 0,485 | 54,2 % | 55,3 % | 0,300 | 79,1 % | 84,2 % |
+| 31 | 0,601 | 63,9 % | 65,3 % | 0,368 | 84,9 % | 85,4 % |
+| 35 | 0,517 | 59,6 % | 61,7 % | 0,170 | 68,4 % | 68,4 % |
+| 39 | 0,555 | 59,1 % | 61,0 % | 0,239 | 77,3 % | 71,7 % |
+| 43 | 0,462 | 56,0 % | 55,4 % | 0,313 | 80,0 % | 83,7 % |
+| 47 | 0,460 | 63,8 % | 63,9 % | 0,352 | 90,4 % | 91,4 % |
+| **Mittel** | | **56,7 %** | **57,7 %** | | **77,9 %** | **78,1 %** |
+
+„C/Signal" ist der RMS des Offsets je Head geteilt durch den RMS der Zellen desselben Heads (Kanalraum);
+„C/Blockweite" derselbe Anteil im **rotierten** Raum, also am Maximum eines 32-Kanal-Blocks — dem, was der
+Writer als Step sieht. Die Zahlen auf dem 128K-Text (erste 4.095 Token) sind dieselben auf 0,1–1 %.
+
+**Warum das der Endpunkt nicht mitbewegt.** Ein Offset dieser Grösse verschiebt die Zellen aus ihrer Mitte
+heraus — daher fällt der Block-MSE so stark (30–60 %, Abschnitt 5). Für die *Antwort des Modells* ist er
+aber zweiter Ordnung: der K-Offset verschiebt alle Scores eines Heads um denselben Betrag (die Softmax
+ignoriert das), der V-Offset verschiebt die Ausgabe um einen konstanten Betrag, den das Add-back exakt
+wieder herausnimmt. Was bleibt, ist der Quantisierungsfehler — und den holt `q4u32` sich schon selbst:
+der Schritt wird **pro Block gefittet** (kUniformLs), der frühere max|x|-Schritt (1,9–2,6 dB Block-MSE
+aus der Kampagne vom 10.11.) ist hier gar nicht mehr im Spiel. Der Hebel ist im Codec gross und im Modell
+klein; genau das ist der Befund, an dem T1 und T2 gescheitert sind.
+
 ## 6. Was diese Stufe nicht behauptet
 
 - Kein Wechsel des Default: die Stufe misst einen Hebel; `q4u32w` bleibt eine Opt-in-Wahl.
