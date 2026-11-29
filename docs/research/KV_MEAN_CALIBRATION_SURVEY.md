@@ -303,9 +303,100 @@ Fehler; was mit dem Text läuft, ist der Mittelwert.
 
 **Grenzen dieser Schranke:** (i) sie hält das Fehlerprofil `D` **fest**, obwohl eine andere Rotation es
 verändert (die Änderung ist zweiter Ordnung und in beide Richtungen möglich); (ii) `tr(Q D)` ist die
-Logit-Fehler-Energie im Erwartungswert, nicht die KL — und **nicht** der p99, der für unseren Codec der
-eigentliche Endpunkt ist (Abschnitt 3c im Survey: Tail und Mittel entkoppeln sich); (iii) die
+Logit-Fehler-Energie im Erwartungswert, nicht die KL — und auch **nicht** der p99: der ist bei uns
+kalibrierungsweise kein Endpunkt (G1, `2026-10-28-g1-features/README.md`), das gepaarte Tail-Mittel
+ist nur ein Steuerungssignal (§13); (iii) die
 Elastizitäts-Extrapolation von §3 stammt von einer anderen Art von Störung (ein Versatz, keine Rotation).
+
+## 12. Daves Antwort auf die MSE-gegen-KL-Mail (29.11.2026)
+
+Die Antwort liegt als Mail vor und ist **eine persönliche Einschätzung, keine Messung von uns und
+keine von uns geprüfte Literatur**. Was sie trägt und was nicht, steht hier getrennt. Der Mailtext
+selbst liegt unter `docs/research/MSE_KL_Phenomenon.md`.
+
+| Daves Punkt | Standing in unserem Baum |
+|---|---|
+| Die erste Ordnung `KL ≈ ½ Var_p(δ)` gilt nicht, wenn die Störung diskontinuierlich ist — der Indexer kann die **Auswahl** kippen | Plausibel, aber bei uns **nicht direkt**: die Selektions-Scores kommen aus den gepoolten Indexer-Keys und `q_idx`, **nicht** aus den quantisierten K/V-Werten (`engine/include/strata/kernels/qsa.hpp:256-271`; statische Analyse). Ein Same-Layer-Weg „KV-Fehler → andere Selektion" existiert damit nicht; über den Hidden State früherer Schichten ist er **indirekt** möglich (siehe `BEYOND_KL_QUANT_FIDELITY_ASSESSMENT.md` §2.2). Gemessen ist ein Support-Flip **nicht**. |
+| KL ist eine Erwartung über typische Fälle; ein Tail-Gewinn verschwindet im Mittel | Deckt sich mit unserer gemessenen Mittelwertverdünnung (schlimmste 1 % tragen 70,9–85,5 % der KL-Summe) und mit unserem Tail/Masse-Split. Kein neuer Befund, aber die richtige Lesart des flachen Mittels. |
+| Fehlerkompensation über die 64 Zellen, Softmax-Invarianz, exakte jüngste Zellen | Entspricht unseren Hypothesen 3 und 4; die Invarianz haben wir analytisch geprüft. |
+| „die Masse zahlt, weil C die bereits exakt gespeicherten Scores minimal verschiebt" | **So nicht haltbar** (statische Analyse): `C` wird vor der Rotation auf **alle** K/V-Zeilen angewandt, auch auf die exakten Fensterzellen (`engine/src/core/layer.cpp:1507-1564`); der K-Versatz ist pro Kopf konstant und fällt aus der Softmax heraus, der V-Versatz wird am Output exakt addiert (`layer.cpp:1635-1637`, `engine/src/kernels/cuda/kv_q4.cu:473-496`). Der Massenpreis bleibt ein Effekt des **Quantisierungsfehlers**, nicht der Score-Verschiebung. |
+| „primär KL-p99 oder p99.9" | **Widerspricht unserer Kalibrierung.** p99 besteht die Prüfregel nicht: zertifizierter Verlust `+0,07562`, Intervall berührt die 0; ρ = 0,989. `cvar99` sieht den Verlust, ist als Ranginstrument aber redundant (ρ = 0,982). Quelle: `2026-10-28-g1-features/README.md`. |
+| „Top-1/McNemar als Ergänzung" | Als Diagnose ja, als Endpunkt nein: `flip` meldet auf dem Paritätspaar einen Unterschied, `flip_m1` sieht den zertifizierten Verlust nicht (ebd.). |
+| „die Literatur sagt …" | Von uns **nicht nachgeprüft**; keine Aussage daraus als Befund übernommen. |
+
+**Was aus der Antwort folgt:** die Kausalfrage ist richtig gestellt, aber der von Dave vermutete
+Mechanismus ist bei diesem Modell nicht direkt möglich, und sein vorgeschlagener Endpunkt p99 ist
+bei uns kalibrierungsweise widerlegt. Deshalb wird die Antwort nicht übernommen, sondern in zwei
+Teile zerlegt: ein **Kriterium** (§13) und einen **Mechanismustest** (§14).
+
+## 13. Das Kriterium: erstes Live-Resultat, Regel verworfen, Revision nötig
+
+Das vorregistrierte Kriterium **S** (`docs/bench-results/2026-11-29-kv-criterion/README.md`) sollte
+„Tail gewinnen, Masse halten": `tail < 0` mit Obergrenze unter 0 **und** Massenpreis höchstens
++0,0010 nats. Die vier eingefrorenen G1-Kalibrierungspaare konnten **nicht nachgerechnet werden** —
+ihre Roh-TSVs sind von der Platte verschwunden, nur die gepinnten Zahlen stehen im Fixture. Stattdessen
+wurde S auf sechs vorhandene Paare mit bekanntem Ausgang angewendet (`pairs.json`, Script
+`tools/kv_criterion.py`):
+
+| Paar | mean ΔKL | tail (1 %) | Masse | S-Entscheid | Bekannte Wahrheit |
+|---|---:|---:|---:|---|---|
+| 128K Fenster gegen Grid | **−0,00921** | −2,71975 | +0,01818 | **abgelehnt** | der positive Befund des PRs |
+| 128K C gegen kein C | −0,00004 | −2,32230 | +0,02342 | abgelehnt | richtig (Mittel flach) |
+| 128K C, text-passende Tabelle | +0,00049 | −2,25101 | +0,02324 | abgelehnt | richtig |
+| v1 Fenster gegen Grid | **−0,02036** | −0,88738 | −0,01159 | angenommen | richtig |
+| v1 C, fremde Tabelle | +0,00003 | −0,21005 | +0,00215 | abgelehnt | richtig (Mittel flach) |
+| v1 C, passende Tabelle | −0,00352 | −0,53182 | +0,00182 | abgelehnt | richtig (Intervall [−0,01041, +0,00336], nicht auflösbar) |
+
+**S ist damit als Tor verworfen.** Die absolute Massen-Schwelle lehnt genau den Hebel ab, den der PR
+trägt: das Fenster zahlt +0,018 nats in den 99 %, gewinnt aber −2,72 nats im Tail und damit
+netto −0,0092 nats im gepaarten Mittel (95 % [−0,01240, −0,00602]). Ein „kein Regress in der Masse"
+als Tor ist für einen Tail-Hebel die falsche Bedingung; es war für die Zentrierung formuliert, deren
+Mittel flach war.
+
+**Revision S2 (post hoc aus diesen sechs Paaren, noch nicht übernommen):** das G1-validierte
+**gepaarte Mittel mit 95-%-Intervall bleibt das Tor** (`mean < 0`, obere Grenze < 0); der
+**Tail-Mittelwert wird zum Steuerungssignal**, nicht zum Tor; Masse, p99 und Top-1-Flips werden
+mitgeliefert, ohne Tor. Mit S2 entscheiden die sechs Paare richtig: Fenster 128K und v1 angenommen,
+alle vier C-Arme abgelehnt — bei keinem liegt die Obergrenze des Mittels unter 0 (zwei flach, zwei
+mit breiterem Intervall). S2 ist **nach** diesen Daten formuliert
+und braucht vor der Übernahme einen **unbenutzten** Prüfling — der nächste 128K-Text `cwe-128k/t2`
+aus dem Replikationsprotokoll ist genau dafür vorgesehen. Bis dahin gilt weiter das jeweilige
+vorregistrierte Protokoll (T1/T2, H1–H5), nicht S2.
+
+**Für die Steuerung bedeutet das:** der Block-MSE und `tr(Q·D)` bleiben Diagnosen, nie Endpunkte
+(780× Elastizität, §11). Mittlere KL entscheidet, Tail-Mittel sagt *wo* gewonnen wird, und ein
+Tail-Gewinn bei unauflösbarem Mittel führt nicht zum Einbau, sondern zur nächsten Frage — nach
+Selektivität (§7, Option e) oder nach dem Mechanismustest (§14).
+
+## 14. Der Mechanismustest: erst messen, dann freeze
+
+Dave schlägt vor, die Auswahl am fp16-Lauf festzunageln und nur die Werte zu quantisieren. Das ist
+der richtige Gedanke, aber im Baum ist er **nicht implementiert** (statische Analyse: es gibt
+Dump-Hooks, aber keinen Replay-Hook). Deshalb zweistufig:
+
+**M0 — kippt die Auswahl überhaupt? (billig, kein Kernel).** Der Engine hat bereits
+`STRATA_QSA_SELECT_DUMP` im Window-/Verify-Pfad (`engine/src/core/verify.cpp:60-121`, `:3107-3146`)
+und `STRATA_QSA_DUMP` im Prompt-Pfad (`engine/src/prefill/prefill.cpp:5657-5682`). Dieselben Ids
+werden in `fp16` und `q4u32w` (und `q4u32w±C`) gedumpt und positionsweise verglichen.
+Vorab festgelegt: M0 ist **positiv**, wenn die Selektionsmenge in mindestens 1 % der Positionen
+nicht mehr identisch ist **und** die Änderungsrate (Positionen mit anderer Selektionsmenge) im
+schlechtesten 1 % der KL mindestens doppelt so hoch ist wie in den übrigen 99 %. Ist M0 negativ,
+ist die Selektions-Hypothese für diesen Codec zurückgewiesen und der Weg führt über
+Wertfehler/Selektivität, nicht über den Indexer.
+
+**M1 — nur bei positivem M0: Selektion fixieren.** Dafür müsste `sel_` nach dem Top-k in
+`verify.cpp:2173-2190` und `m.sel_ids` in `prefill.cpp:5421-5427` und `:9522-9528` aus einer
+aufgezeichneten fp16-Sequenz überschrieben werden; wegen CUDA-Graph-Capture braucht das dieselbe
+geräteseitige Ablage wie der bestehende Dump (`verify.cpp:77-82`, `:3107-3121`). Der Vergleich
+ist `(fp16-Auswahl + fp16-Werte)` gegen `(fp16-Auswahl + quantisierte Werte)`, sonst wird der Kanal
+nicht isoliert. **Zwei konkurrierende Vorhersagen, vorab notiert:** Daves Erwartung ist eine
+KL-Bewegung in der Größenordnung von 10–20 % von 0,069 (0,007–0,014 nats), unsere Elastizität
+aus §11 sagt ~0,00002 nats, also unter der Auflösung 0,00263. Bleibt der Tail-Gewinn unter fixierter
+Auswahl erhalten, ist auch die erweiterte Hypothese falsifiziert; die Ursache läge dann in
+V-Kompensation oder in der Gewichtung, nicht im Support.
+
+**Stand:** M0 **nicht gelaufen**, M1 **nicht implementiert**. Beide Absätze sind Protokoll, kein
+Ergebnis. Die Preise sind geschätzt: M0 zwei kurze Dump-Läufe, M1 ein Build plus zwei Läufe.
 
 ## Quellen
 

@@ -1,0 +1,48 @@
+{
+  "what": "The live pair checks of criterion S: pairs with a known documented outcome, all runs already on disk. Paths are relative to bench_root. This is NOT the frozen four-pair calibration - those raw runs are gone.",
+  "bench_root": "Strata-data/bench",
+  "default_anchor": "2026-11-28-q4u32w-centering-tail/t1-fp16.tsv",
+  "kl_topk": 64,
+  "pairs": [
+    {
+      "id": "128K window vs grid",
+      "anchor": "2026-11-25-q4u32-window-ab/t1-fp16.tsv",
+      "a": "2026-11-25-q4u32-window-ab/t1-q4u32w.tsv",
+      "b": "2026-11-25-q4u32-window-ab/t1-q4u32.tsv",
+      "known": "the positive finding the PR carries: mean -0.0092077, p99 2.357 -> 1.984"
+    },
+    {
+      "id": "128K C vs no-C",
+      "a": "2026-11-28-q4u32w-centering-tail/t1-q4u32w-c.tsv",
+      "b": "2026-11-28-q4u32w-centering-tail/t1-q4u32w-noc.tsv",
+      "known": "T1/T2 both failed: tail -2.32 nats, mass +0.0234, p99 +1.8 %, mean flat"
+    },
+    {
+      "id": "128K matched-table C",
+      "a": "2026-11-28-q4u32w-centering-tail/t1-q4u32w-tslice.tsv",
+      "b": "2026-11-28-q4u32w-centering-tail/t1-q4u32w-noc.tsv",
+      "known": "same tail/mass split, mean +0.000489 - the table mismatch was not the cause"
+    },
+    {
+      "id": "v1 window vs grid",
+      "anchor": "2026-11-29-q4u32w-replication/v1-fp16.tsv",
+      "a": "2026-11-29-q4u32w-replication/v1-q4u32w.tsv",
+      "b": "2026-11-29-q4u32w-replication/v1-q4u32.tsv",
+      "known": "replication of the positive finding: mean -0.020355, p99 0.634 -> 0.350"
+    },
+    {
+      "id": "v1 C out-of-corpus",
+      "anchor": "2026-11-29-q4u32w-replication/v1-fp16.tsv",
+      "a": "2026-11-29-q4u32w-replication/v1-q4u32w-c.tsv",
+      "b": "2026-11-29-q4u32w-replication/v1-q4u32w.tsv",
+      "known": "tail -0.1739, mass +0.003542, mean flat"
+    },
+    {
+      "id": "v1 C matched table",
+      "anchor": "2026-11-29-q4u32w-replication/v1-fp16.tsv",
+      "a": "2026-11-29-q4u32w-replication/v1-q4u32w-cv1.tsv",
+      "b": "2026-11-29-q4u32w-replication/v1-q4u32w.tsv",
+      "known": "tail -0.2922, mass +0.002315, mean -0.003523, p99 -14.8 %: net positive"
+    }
+  ]
+}

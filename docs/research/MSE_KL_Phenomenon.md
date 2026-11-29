@@ -127,3 +127,8 @@ Viele Grüße
 `docs/research/KV_MEAN_CALIBRATION_SURVEY.md` (§3, §11). Die Skripte sind im Repo. Wenn die Antwort
 kommt, gehört sie in den Survey als neue Sektion — die Hypothesen oben sind als offen markiert, nicht
 als Ergebnis.
+
+**Update (29.11.2026):** die Antwort ist gekommen und steht als externe Einschätzung in
+`KV_MEAN_CALIBRATION_SURVEY.md` §12. Daraus folgen ein Kriterium (§13) und ein Mechanismustest (§14).
+Das Kriterium ist an sechs vorhandenen Paaren geprüft und als Tor verworfen worden; die Mail selbst
+bleibt hier unverändert als damaliger Entwurf stehen.
