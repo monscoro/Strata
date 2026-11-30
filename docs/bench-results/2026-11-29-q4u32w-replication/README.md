@@ -1,6 +1,7 @@
 # Zweiter, unabhängiger Datensatz: das Fenster und die Zentrierung (vorregistriert, 2026-11-29)
 
-Zwei positive Befunde stammen bislang aus **einem** 128K-Text (`cwe-128k/t1`):
+Zwei positive Befunde stammten bislang aus **einem** 128K-Text (`cwe-128k/t1`); §9 ergänzt den
+zweiten 128K-Text (`cwe-128k/t2`).
 
 1. **Das Fenster (`q4u32w`) ist dem reinen Grid (`q4u32`) voraus**: −0,0092077 mean KL über 131.060
    Positionen (95 % CI [−0,012395, −0,006020], `t = −5,66`, McNemar 1.063 gegen 885).
@@ -73,9 +74,11 @@ H1 erfüllt ist.
 ## 4. Dateien
 
 - `config.json`: Engine, Modell, ROCm-Bibliotheken (wie der A/B vom 25.11.).
-- `run-repl.py`: startet die vier Arme des gewählten Datensatzes, schreibt TSVs, `.seg.json` und ein
-  Manifest. `REPL_SET=v1|t2` wählt den Datensatz, `REPL_ONLY=<arm>` setzt einen Arm fort.
-- `eval-repl.py`: rechnet H1–H4 aus den vier TSVs.
+- `run-repl.py`: startet die fünf Arme des gewählten Datensatzes, schreibt TSVs, `.seg.json` und ein
+  Manifest. `REPL_SET=v1|t2` wählt den Datensatz, `REPL_ONLY=<arm>` setzt einen Arm fort. Der fünfte
+  Arm (`q4u32w-cv1`) gehört zu H5 (§6) und wurde für beide Datensätze gefahren.
+- `eval-repl.py`: rechnet H1–H4 aus den vier Hauptarmen.
+- `eval-cv1.py`: beschreibt den fünften Arm (H5) ohne Tor; für `t2` in §9 nachgetragen.
 - Die TSVs, `.seg.json`, `manifest.json` und die Compare-/Paired-Ausgaben liegen unter
   `C:\Users\krone\git\Strata-data\bench\2026-11-29-q4u32w-replication\` (groß, nicht im Git).
 
@@ -230,3 +233,57 @@ neue TSV ist **byte-identisch** mit der aufgezeichneten: beide 5.267.138 B, SHA-
 `38f55a554a018837049f0577b7d225cada5d735b6e0265614cc503ffc936a8a2`. Das ist eine Prüfung auf
 diesem kleinen Datensatz, kein Beweis für `t2`; das `t2`-Manifest zeichnet die tatsächlich
 verwendete Engine und ihren SHA auf. Die vorregistrierten Regeln H1–H5 bleiben unverändert.
+
+## 9. Ergebnis `t2` (30.11.2026): der zweite 128K-Text
+
+Gelaufen vom 29.11. 19:40 bis 30.11. 01:53, fünf Arme à 131.055 Positionen, nur eine Engine auf der
+Karte. Manifest: `Strata-data/bench/2026-11-29-q4u32w-replication/manifest-t2.json` (außerhalb Git),
+Engine `terminal/engine/strata.exe` SHA-256 `0c78c809ea8c26df6fc16389e690f3da979c2260e614dc8ebdbf72d559d04911`,
+IDs SHA-256 `935092d92cae736761df249137c6330547a3c1400770618dc7953571fa3c1e56`, Kalibriertabelle
+SHA-256 `fbbf4a402c39fb07347373b4b3c8089b5181a9bd0a9e9b7667e033f82aeef32e`. TSV-SHA-256: `fp16`
+`09aad6d0…`, `q4u32` `1707b693…`, `q4u32w` `e22d2df6…`, `q4u32w-c` `39c204ab…`, `q4u32w-cv1`
+`d8d376c2…`. Laufzeit je Arm 4.239–4.551 s (≈ 70–76 min), gesamt ≈ 6 h 13 min (der Voranschlag von
+~4,8 h galt für vier Arme). Rohdaten liegen wie immer außerhalb Git.
+
+| Arm | mean KL | KL p99 (`np.quantile`) | Δ Tail (schlechteste 2 %) | Δ Masse (übrige 98 %) | Δ Mittel |
+|---|---:|---:|---:|---:|---:|
+| `fp16` | Referenz | — | — | — | — |
+| `q4u32` (Grid) | 0,096831 | 2,9450 | — | — | — |
+| `q4u32w` (Fenster) | 0,080271 | 2,4140 | 0 | 0 | 0 |
+| `q4u32w-c` (cwe-4k-Tabelle) | 0,083820 | 2,5575 | **−0,921769** | **+0,022432** | +0,003549 |
+| `q4u32w-cv1` (v1-Tabelle, nur deskriptiv) | 0,085362 | 2,5984 | −0,944854 | +0,024477 | +0,005091 |
+
+**H1 — das Fenster repliziert sich: PASS.** `mean(KL(q4u32w) − KL(q4u32)) = −0,016560`, 95 %
+`[−0,020195, −0,012925]`, `t = −8,93` über 131.055 Positionen. Auf `t1` war es −0,0092077
+(`t = −5,66`). Damit ist der positive Befund des PRs zum ersten Mal auf einem **zweiten 128K-Text**
+bestätigt, nicht nur auf einem zweiten Corpus-Typ (`v1`).
+
+**H2 — der Tail-Befund repliziert sich: PASS.** Mittlerer ΔKL auf den schlechtesten 2 % (n = 2.621,
+no-C-KL dort 3,6707): **−0,921769**. **H3 — der Massenpreis repliziert sich: PASS.** Auf den übrigen
+98 % (n = 128.434, KL 0,007000): **+0,022432**. Gesamt-Mittel **+0,003549**, C besser in 52,9 % der
+Positionen; das gepaarte 95-%-Intervall des Mittels ist `[+0,000188, +0,006910]` — ein klarer
+Mittel**verlust** durch C, kein flaches Mittel wie auf `t1`. Nach §2 ist das Datenset insgesamt
+**bestätigt** (H1, H2, H3 alle PASS). Das bestätigt das *Muster* der Zentrierung, nicht die
+Zentrierung selbst: sie bleibt draußen.
+
+**H4 — p99 je Arm** (berichtet, kein Tor): 2,9450 → 2,4140 → 2,5575. Wie auf `t1` (1,9837 → 2,0186)
+und anders als auf `v1` geht der marginale p99 auf 128K durch C **nach oben**. Das Kriterium-Skript
+(`tools/kv_criterion.py`, nearest-rank-Quantil und 1 %-Tail statt 2 %) meldet für dieselben TSVs
+p99 2,9404 / 2,4140 / 2,5538, Tail −3,35202 und Masse +0,01714. Der Unterschied ist die
+Auswertedefinition, nicht ein anderer Lauf.
+
+**H5 mit der `v1`-Tabelle auf `t2`** (`eval-cv1.py`, **ohne Tor** — H5 ist in §6 nur für `v1`
+festgelegt): Tail −0,944854, Masse +0,024477, Mittel +0,005091, 95 % `[+0,001656, +0,008527]`,
+p99 2,5984. Die aus natürlichem Text gebaute Tabelle überträgt also nicht auf den zweiten
+RULER-Text; sie ist dort sogar schlechter als die cwe-4k-Tabelle. Das stützt die Einordnung in §7:
+der textpassende Gewinn auf `v1` war in-sample und kein tragfähiger Hebel.
+
+**S2:** die vor dem Lauf festgelegte Prüfung (`docs/bench-results/2026-11-29-kv-criterion/README.md`
+§6) galt `q4u32w` gegen `q4u32`. Mit `mean < 0` und oberer 95-%-Grenze `< 0` ist S2 auf dem
+unbenutzten Prüfling **bestanden**; S bleibt verworfen. Die Einordnung steht in
+`docs/research/KV_MEAN_CALIBRATION_SURVEY.md` §13.
+
+**Grenzen dieses Laufs:** ein Lauf je Arm, 131.055 Positionen, eine Engine und ein Text; die
+Kalibriertabelle stammt weiterhin aus cwe-4k, nicht aus `t2`; der `cv1`-Arm hat hier kein Tor.
+Alle Zahlen stammen aus den fünf oben verlinkten TSVs und den Skripten `eval-repl.py`, `eval-cv1.py`
+und `tools/kv_criterion.py`.

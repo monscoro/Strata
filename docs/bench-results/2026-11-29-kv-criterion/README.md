@@ -118,6 +118,8 @@ docs/bench-results/2026-11-29-kv-criterion/pairs.json --json <out.json>`). Rohau
 | v1 Fenster − Grid | Segment | −0,02036 [−0,03298, −0,00773] | −0,88738 | −0,01159 (−0,00647) | angenommen | richtig |
 | v1 C, fremde Tabelle | Segment | +0,00003 [−0,00104, +0,00109] | −0,21005 | +0,00215 (+0,00424) | abgelehnt | richtig (Mittel flach) |
 | v1 C, passende Tabelle | Segment | −0,00352 [−0,01041, +0,00336] | −0,53182 | +0,00182 (+0,00325) | abgelehnt | richtig (nicht auflösbar) |
+| t2 128K Fenster − Grid | Position | −0,01656 [−0,02019, −0,01292] | −3,35202 | +0,01714 (+0,01889) | **abgelehnt** | unbenutzter Prüfling für S2; S2 bestanden |
+| t2 128K C − kein C | Position | +0,00355 [+0,00019, +0,00691] | −2,23983 | +0,02622 (+0,02823) | abgelehnt | richtig (klarer Mittelverlust, p99 hoch) |
 
 **S ist als Tor verworfen**, weil es den Hebel ablehnt, den der PR trägt: das 128K-Fenster
 gewinnt −2,72 nats im Tail und netto −0,0092 nats im gepaarten Mittel, zahlt aber +0,018 nats in
@@ -138,7 +140,7 @@ nats unter C vor, gemessen sind 3,1723 — ein Grossteil des Tail-Unterschieds f
 Auswahl, während der marginale p99 steigt und das Mittel flach bleibt. Das Tail-Mittel bleibt
 deshalb ein Steuerungssignal, kein Beleg für eine echte Verbesserung.
 
-### Revision S2 — post hoc aus diesen sechs Paaren, **nicht übernommen**
+### Revision S2 — post hoc aus sechs Paaren, auf `t2` geprüft
 
 1. **Tor:** das G1-validierte gepaarte Mittel, `mean < 0` **und** obere 95-%-Grenze < 0.
 2. **Steuerungssignal (kein Tor):** das gepaarte Tail-Mittel; es sagt, *wo* gewonnen wird.
@@ -159,6 +161,17 @@ und braucht vor der Übernahme einen unbenutzten Prüfling. Dafür ist vor dem L
 - Zeigt `t2` einen klaren Mittelverlust, ist S2 verworfen und das bestehende Tor (T1/T2, H1–H5)
   bleibt allein gültig.
 
-**Stand:** `t2` **nicht gelaufen** (geschätzte GPU-Zeit ~4,8 h, kein zweiter Engine auf der Karte).
-Bis dahin ist S2 ein Vorschlag, kein Kriterium; §3 beschreibt die verworfene Regel S und bleibt
-als Negativbefund stehen.
+**Ergebnis der festgelegten Prüfung (30.11.2026): S2 bestanden.** Der zweite 128K-Text `cwe-128k/t2`
+wurde vor dem Lauf als unbenutzter Prüfling festgelegt (`2026-11-29-q4u32w-replication/README.md` §9).
+Der Vergleich `q4u32w − q4u32` ergibt über 131.055 Positionen
+`mean = −0,016560`, 95 % `[−0,020195, −0,012925]`, `t = −8,93`: das Mittel ist negativ und die
+obere Grenze liegt unter 0. Das Tail-Mittel ist `−3,35202` (Steuerungssignal), die Masse zahlt
+`+0,01714` — genau die Konstellation, die S fälschlich abgelehnt hätte. Nach der vor dem Lauf
+fixierten Regel ist S2 damit **bestanden** und wird als Auswerteregel für weitere KV-Hebel
+übernommen: Tor bleibt das G1-validierte gepaarte Mittel, das Tail-Mittel bleibt beschreibend.
+Sie ersetzt weder T1/T2 noch H1–H5 und ändert keinen Default und keinen PR-Inhalt. Ein bestandener
+Prüfling ist eine Prüfung, keine Mehrfachvalidierung.
+
+S bleibt dagegen **verworfen**: auch auf `t2` lehnt die absolute Massen-Schwelle den Hebel ab, den
+der PR trägt. §3 beschreibt S als Negativbefund. Rohausdruck aller acht live Paare:
+`Strata-data/bench/kv-criterion-live-2026-11-30.json` (außerhalb Git).

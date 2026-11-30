@@ -346,6 +346,7 @@ wurde S auf sechs vorhandene Paare mit bekanntem Ausgang angewendet (`pairs.json
 | v1 Fenster gegen Grid | **−0,02036** | −0,88738 | −0,01159 | angenommen | richtig |
 | v1 C, fremde Tabelle | +0,00003 | −0,21005 | +0,00215 | abgelehnt | richtig (Mittel flach) |
 | v1 C, passende Tabelle | −0,00352 | −0,53182 | +0,00182 | abgelehnt | richtig (Intervall [−0,01041, +0,00336], nicht auflösbar) |
+| t2 128K Fenster gegen Grid | **−0,01656** | −3,35202 | +0,01714 | abgelehnt | unbenutzter Prüfling für S2: bestanden |
 
 **S ist damit als Tor verworfen.** Die absolute Massen-Schwelle lehnt genau den Hebel ab, den der PR
 trägt: das Fenster zahlt +0,018 nats in den 99 %, gewinnt aber −2,72 nats im Tail und damit
@@ -361,15 +362,18 @@ ausgewählten Positionen 3,1497 nats unter C vor, gemessen sind 3,1723 — der g
 das Mittel flach bleibt. Ein Tail-Mittel nach KL_B ist deshalb **beschreibend, kein kausaler
 Qualitätsgewinn**; genau deshalb bleibt es in S2 unter dem G1-validierten Mittel-Gate.
 
-**Revision S2 (post hoc aus diesen sechs Paaren, noch nicht übernommen):** das G1-validierte
+**Revision S2 (post hoc aus diesen sechs Paaren, am 30.11.2026 geprüft):** das G1-validierte
 **gepaarte Mittel mit 95-%-Intervall bleibt das Tor** (`mean < 0`, obere Grenze < 0); der
 **Tail-Mittelwert wird zum Steuerungssignal**, nicht zum Tor; Masse, p99 und Top-1-Flips werden
 mitgeliefert, ohne Tor. Mit S2 entscheiden die sechs Paare richtig: Fenster 128K und v1 angenommen,
 alle vier C-Arme abgelehnt — bei keinem liegt die Obergrenze des Mittels unter 0 (zwei flach, zwei
-mit breiterem Intervall). S2 ist **nach** diesen Daten formuliert
-und braucht vor der Übernahme einen **unbenutzten** Prüfling — der nächste 128K-Text `cwe-128k/t2`
-aus dem Replikationsprotokoll ist genau dafür vorgesehen. Bis dahin gilt weiter das jeweilige
-vorregistrierte Protokoll (T1/T2, H1–H5), nicht S2.
+mit breiterem Intervall). S2 ist **nach** diesen Daten formuliert worden und brauchte einen
+**unbenutzten** Prüfling. Der vor dem Lauf festgelegte zweite 128K-Text `cwe-128k/t2` ist gelaufen
+(`2026-11-29-q4u32w-replication/README.md` §9): `q4u32w − q4u32` gibt `mean = −0,016560`,
+95 % `[−0,020195, −0,012925]`, also ein klares Tor-Bestehen; das Tail-Mittel `−3,35202` bleibt
+Steuerung, die Masse zahlt `+0,01714`. **S2 ist damit bestanden und als Auswerteregel übernommen**,
+nicht als Ersatz für T1/T2 oder H1–H5 und nicht als Default-Änderung. Ein Prüfling ist eine Prüfung,
+keine Mehrfachvalidierung. S bleibt verworfen: auch auf `t2` scheitert es an der Massen-Schwelle.
 
 **Für die Steuerung bedeutet das:** der Block-MSE und `tr(Q·D)` bleiben Diagnosen, nie Endpunkte
 (780× Elastizität, §11). Mittlere KL entscheidet, Tail-Mittel sagt *wo* gewonnen wird, und ein

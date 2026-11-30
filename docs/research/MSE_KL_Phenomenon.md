@@ -134,4 +134,6 @@ Das Kriterium ist an sechs vorhandenen Paaren geprüft und als Tor verworfen wor
 bleibt hier unverändert als damaliger Entwurf stehen. Eine zweite externe Analyse liegt als
 `Kollege-Gerds-KV-Cache-Quantisierungsanalyse.pdf` vor (Gemini-Transcript) und ist in §15 des
 Surveys einsortiert; sie empfiehlt denselben Oracle-Test, und ihre Regressions-Erklärung wurde mit
-unseren eigenen Zahlen nachgerechnet.
+unseren eigenen Zahlen nachgerechnet. **Update (30.11.2026):** die Revision S2 hat den vor dem Lauf
+festgelegten zweiten 128K-Text bestanden (§13); das ändert nichts am verworfenen Kriterium S und
+am Zurückweisungsbeschluss für die Zentrierung.
