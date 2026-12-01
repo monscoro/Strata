@@ -387,7 +387,8 @@ flach oder *schlechter* ist — es übertreibt selbst beim Fenster (−2,72 gege
 −0,53) und darf nicht steuern. Damit ist die Regressions-Erklärung aus §15 auch mit der
 „eigener Tail je Arm"-Definition bestätigt. Das Tor bleibt das gepaarte Mittel: ES99 ist ranggleich
 zu mean (τ = 1,000 in allen vier Inventaren) und als Steuergröße redundant, ES99.9 löst bei 128K
-ab ~0,5 nats auf, bei 5.000 Positionen gar nicht.
+ab ~0,5 nats auf, bei 5.000 Positionen gar nicht. Die kanonische Kurzfassung mit allen Zahlen:
+`docs/research/KV_TAIL_SEVERITY_FINDING.md`.
 
 ## 14. Der Mechanismustest: erst messen, dann freeze
 

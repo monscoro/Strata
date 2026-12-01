@@ -136,4 +136,8 @@ bleibt hier unverändert als damaliger Entwurf stehen. Eine zweite externe Analy
 Surveys einsortiert; sie empfiehlt denselben Oracle-Test, und ihre Regressions-Erklärung wurde mit
 unseren eigenen Zahlen nachgerechnet. **Update (30.11.2026):** die Revision S2 hat den vor dem Lauf
 festgelegten zweiten 128K-Text bestanden (§13); das ändert nichts am verworfenen Kriterium S und
-am Zurückweisungsbeschluss für die Zentrierung.
+am Zurückweisungsbeschluss für die Zentrierung. **Update (01.12.2026):** mit dem marginalen
+Expected Shortfall (eigener Tail je Arm) ist gemessen, was die Antwort oben nur nahelegte: die
+Zentrierung senkt die Schwere der eigenen Extremfehler nicht — der „Tail-Gewinn" von −2,32 nats war
+ein Auswahl-Effekt des bedingten Tail-Mittels, auf dem zweiten 128K-Text ist ES99 unter C sogar
+signifikant schlechter. Kanonisch: `docs/research/KV_TAIL_SEVERITY_FINDING.md`.

@@ -113,6 +113,8 @@ Vorteil des Vorschlags und wird unten mitgeprüft (Q4).
 
 ## 7. Ergebnisse (01.12.2026, aus den TSVs von `t1`, `t2`, `v1`)
 
+Kanonische Kurzfassung des Befunds: `docs/research/KV_TAIL_SEVERITY_FINDING.md`.
+
 Alle Zahlen aus `tools/kv_es.py` (Rohausdruck `Strata-data/bench/kv-es-live-2026-12-01.txt` und
 `kv-es-live-2026-12-01.json`, außerhalb Git). KL top-64 gegen fp16, eigener Tail je Arm, Intervalle
 aus dem gepaarten Block-Bootstrap (D3).
