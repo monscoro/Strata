@@ -1,0 +1,47 @@
+{
+  "_note": "Fixed in README.md before the tool ran. Paths are relative to bench_root. Every arm defines its own tail (marginal ES); the anchor is the fp16 run the KL is measured against. `block` overrides the global block width (default 4096).",
+  "bench_root": "Strata-data/bench",
+  "kl_topk": 64,
+  "block": 4096,
+  "resamples": 2000,
+  "seed": 20261201,
+  "inventories": [
+    {
+      "name": "t1 128K window",
+      "folder": "2026-11-25-q4u32-window-ab",
+      "anchor": "t1-fp16.tsv",
+      "arms": ["t1-q4u32.tsv", "t1-q4u32w.tsv"],
+      "pairs": [["t1-q4u32w.tsv", "t1-q4u32.tsv"]]
+    },
+    {
+      "name": "t1 128K centering",
+      "folder": "2026-11-28-q4u32w-centering-tail",
+      "anchor": "t1-fp16.tsv",
+      "arms": ["t1-q4u32w-noc.tsv", "t1-q4u32w-c.tsv", "t1-q4u32w-tslice.tsv"],
+      "pairs": [["t1-q4u32w-c.tsv", "t1-q4u32w-noc.tsv"], ["t1-q4u32w-tslice.tsv", "t1-q4u32w-noc.tsv"]]
+    },
+    {
+      "name": "t2 128K replication",
+      "folder": "2026-11-29-q4u32w-replication",
+      "anchor": "t2-fp16.tsv",
+      "arms": ["t2-q4u32.tsv", "t2-q4u32w.tsv", "t2-q4u32w-c.tsv", "t2-q4u32w-cv1.tsv"],
+      "pairs": [
+        ["t2-q4u32w.tsv", "t2-q4u32.tsv"],
+        ["t2-q4u32w-c.tsv", "t2-q4u32w.tsv"],
+        ["t2-q4u32w-cv1.tsv", "t2-q4u32w.tsv"]
+      ]
+    },
+    {
+      "name": "v1 natural text",
+      "folder": "2026-11-29-q4u32w-replication",
+      "anchor": "v1-fp16.tsv",
+      "block": 1000,
+      "arms": ["v1-q4u32.tsv", "v1-q4u32w.tsv", "v1-q4u32w-c.tsv", "v1-q4u32w-cv1.tsv"],
+      "pairs": [
+        ["v1-q4u32w.tsv", "v1-q4u32.tsv"],
+        ["v1-q4u32w-c.tsv", "v1-q4u32w.tsv"],
+        ["v1-q4u32w-cv1.tsv", "v1-q4u32w.tsv"]
+      ]
+    }
+  ]
+}

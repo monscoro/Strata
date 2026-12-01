@@ -908,6 +908,58 @@ def cmd_areport(a) -> int:
     return 0
 
 
+# ------------------------------------------------------------------------------------------------ expected shortfall
+
+def expected_shortfall(vals, alpha: float = 0.99) -> float:
+    """Empirical expected shortfall (CVaR) at level `alpha`: the mean of the worst (1 - alpha) share.
+
+    Exact empirical definition with fractional weight at the quantile boundary: with
+    `m = (1 - alpha) * n` sorted losses the `floor(m)` largest count in full, the next one with the
+    remainder `m - floor(m)`, the sum divided by `m`.  `vals` are losses (higher = worse); alpha 0.99
+    is ES99, 0.999 is ES99.9.  Needs `n >= 1 / (1 - alpha)` to be more than a single maximum.
+    """
+    s = sorted(vals, reverse=True)
+    n = len(s)
+    if not n:
+        return float("nan")
+    m = (1.0 - alpha) * n
+    k = math.floor(m)
+    total = sum(s[:k])
+    frac = m - k
+    if frac > 0.0 and k < n:
+        total += frac * s[k]
+    return total / m
+
+
+def cmd_es(a) -> int:
+    """ES99 / ES99.9 of the per-position KL, per arm; each arm's own tail (see docs/bench-results/2026-12-01-kv-es/)."""
+    ref = read_run(a.ref)
+    alphas = [float(x) for x in a.alpha.split(",")]
+    out = {}
+    for path in a.runs:
+        ser = kl_series(ref, read_run(path), a.kl_topk)
+        vals = list(ser.values())
+        name = pathlib.Path(path).stem
+        s = sorted(vals)
+        row = {"n": len(vals),
+               "mean": sum(vals) / len(vals) if vals else float("nan"),
+               "p99": s[int(0.99 * (len(s) - 1))] if s else float("nan")}
+        for al in alphas:
+            m = (1.0 - al) * len(vals)
+            row[f"ES{al:g}"] = expected_shortfall(vals, al)
+            row[f"ES{al:g}_tailn"] = math.floor(m)
+        out[name] = row
+    cols = ["n", "mean", "p99"] + [c for al in alphas for c in (f"ES{al:g}", f"ES{al:g}_tailn")]
+    print(f"{'run':24s} " + " ".join(f"{c:>12s}" for c in cols))
+    for name, row in out.items():
+        print(f"{name:24s} " + " ".join(
+            (f"{row[c]:12d}" if c.endswith("_tailn") or c == "n" else f"{row[c]:12.6f}") for c in cols))
+    if a.json:
+        pathlib.Path(a.json).write_text(json.dumps({"ref": a.ref, "kl_topk": a.kl_topk, "runs": out}, indent=1))
+        print(f"wrote {a.json}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1018,9 +1070,17 @@ def main() -> int:
     p = sub.add_parser("pcompare", help="full-vocabulary KL and top-1 of `prompt` directories against a reference one")
     p.add_argument("ref")
     p.add_argument("runs", nargs="+")
+    p = sub.add_parser("es", help="expected shortfall (ES99, ES99.9) of the per-position KL, each run's own tail")
+    p.add_argument("ref")
+    p.add_argument("runs", nargs="+")
+    p.add_argument("--kl-topk", type=int, default=TOPK,
+                   help=f"the KL support: REF's N most likely tokens (default {TOPK}; the runs must carry that many)")
+    p.add_argument("--alpha", default="0.99,0.999", metavar="A,B",
+                   help="comma-separated ES levels (default 0.99,0.999 = ES99,ES99.9)")
+    p.add_argument("--json")
     a = ap.parse_args()
     return {"ids": cmd_ids, "fwe": cmd_fwe, "run": cmd_run, "kvstats": cmd_kvstats, "prompt": cmd_prompt,
-            "compare": cmd_compare, "areport": cmd_areport, "pcompare": cmd_pcompare}[a.cmd](a)
+            "compare": cmd_compare, "areport": cmd_areport, "pcompare": cmd_pcompare, "es": cmd_es}[a.cmd](a)
 
 
 if __name__ == "__main__":
