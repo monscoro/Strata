@@ -4,7 +4,7 @@ Raw results and short reports from measurement runs, one folder per run, named b
 the Strata version, hardware and method of its own day, and none is a statement about a later release. Current numbers are in the
 [docs](../README.md) and the [README](../../README.md); how to measure is in [BENCHMARK_PROTOCOL.md](../BENCHMARK_PROTOCOL.md).
 
-This page is built by `python tools/bench_results_index.py` (`--check` fails when a folder is missing from it). 174 folders and 3 loose files, 2340 files in all.
+This page is built by `python tools/bench_results_index.py` (`--check` fails when a folder is missing from it). 175 folders and 3 loose files, 2342 files in all.
 
 
 ## 2026-09
@@ -195,6 +195,12 @@ This page is built by `python tools/bench_results_index.py` (`--check` fails whe
 | [2026-11-28-q4u32w-centering-tail](2026-11-28-q4u32w-centering-tail/) | 128K-Tail: q4u32w ohne gegen mit Mittelwert-Kalibrierung (vorab festgelegt, 2026-11-28) | 26 |
 | [2026-11-29-kv-criterion](2026-11-29-kv-criterion/) | KV-Entscheidungskriterium S: Tail gewinnen, Masse halten (vorregistriert, 2026-11-29) | 2 |
 | [2026-11-29-q4u32w-replication](2026-11-29-q4u32w-replication/) | Zweiter, unabhängiger Datensatz: das Fenster und die Zentrierung (vorregistriert, 2026-11-29) | 7 |
+
+## 2026-12
+
+| Folder | What | Files |
+| --- | --- | ---: |
+| [2026-12-01-kv-es](2026-12-01-kv-es/) | Expected Shortfall (ES99, ES99.9) für die KV-Steuerung: vorregistrierte Prüfung auf vorhandenen Läufen (01.12.2026) | 2 |
 
 ## Loose files
 

@@ -111,13 +111,88 @@ Vorteil des Vorschlags und wird unten mitgeprüft (Q4).
   entscheiden kann — und wird im Ergebnis so hingeschrieben.
 - Die alten G1-Läufe auf kl256 sind weg; gerechnet wird auf top-64 wie bei den Live-Paaren.
 
-## 7. Ergebnisse (nach dem Lauf)
+## 7. Ergebnisse (01.12.2026, aus den TSVs von `t1`, `t2`, `v1`)
 
-*(folgt; Abschnitte 1–6 waren vor dem Rechnen fest)*
+Alle Zahlen aus `tools/kv_es.py` (Rohausdruck `Strata-data/bench/kv-es-live-2026-12-01.txt` und
+`kv-es-live-2026-12-01.json`, außerhalb Git). KL top-64 gegen fp16, eigener Tail je Arm, Intervalle
+aus dem gepaarten Block-Bootstrap (D3).
+
+| Inventar | Arm | mean KL | p99 | ES99 (n) | ES99.9 (n) |
+|---|---|---:|---:|---:|---:|
+| t1 Fenster | `q4u32` | 0,078700 | 2,3570 | 6,0268 (1310) | 11,7087 (131) |
+| | `q4u32w` | 0,069493 | 1,9837 | 5,4956 (1310) | 11,1776 (131) |
+| t1 Zentrierung | `q4u32w-noc` | 0,069493 | 1,9837 | 5,4956 (1310) | 11,1776 (131) |
+| | `q4u32w-c` | 0,069453 | 2,0186 | 5,4864 (1310) | 11,0551 (131) |
+| | `q4u32w-tslice` | 0,069982 | 1,9940 | 5,5399 (1310) | 11,1377 (131) |
+| t2 128K | `q4u32` | 0,096831 | 2,9404 | 7,2101 (1310) | 14,1232 (131) |
+| | `q4u32w` | 0,080271 | 2,4140 | 5,9692 (1310) | 13,0622 (131) |
+| | `q4u32w-c` | 0,083820 | 2,5538 | 6,2923 (1310) | 13,0405 (131) |
+| | `q4u32w-cv1` | 0,085362 | 2,5982 | 6,3734 (1310) | 13,1783 (131) |
+| v1 natürlicher Text | `q4u32` | 0,045738 | 0,6336 | 1,7513 (49) | 5,1299 (4) |
+| | `q4u32w` | 0,025383 | 0,3498 | 1,0703 (49) | 4,0485 (4) |
+| | `q4u32w-c` | 0,025409 | 0,3414 | 1,1591 (49) | 5,2480 (4) |
+| | `q4u32w-cv1` | 0,021861 | 0,2980 | 0,7705 (49) | 2,2731 (4) |
+
+**Q1 — Rangfolge.** ES99 ordnet in **allen vier** Inventaren genauso wie mean KL (Kendall
+τ = +1,000). p99 weicht in zwei von vier ab (t1 Zentrierung τ = −0,333, v1 τ = +0,667), ES99.9 in
+drei von vier (τ = +0,333 / +0,667 / +0,667). Der Unterschied „Tail sehen" ist also real — aber er
+liegt bei p99 und ES99.9, nicht bei ES99 gegen mean.
+
+**Q2 — bringt ES99.9 eigene Information?** Ja, es ordnet um (τ(ES99, ES99.9) = 1,000 / 0,333 /
+0,667 / 0,667) — aber jede dieser Umsortierungen liegt im Rauschen oder zeigt „schlechter":
+`t2` c gegen w −0,0217 [−0,4037, +0,3889], `t1` tslice gegen noc −0,0399 [−0,4141, +0,3175],
+`v1` c gegen w **+1,1995 [+0,0645, +3,7208]** (signifikant *schlechter*). Auflösend ist ES99.9 nur,
+wo es „schlechter" sagt.
+
+**Q3 — Schwere bei den Zentrierungs-Paaren (A1).** **Nicht erfüllt.** Marginales ES zeigt keinen
+Tail-Gewinn der Zentrierung: `t1` c gegen noc ΔES99 −0,0093 [−0,2869, +0,2688], ΔES99.9 −0,1226
+[−0,5394, +0,2930] (beide flach), während p99 in die falsche Richtung zeigt (1,9837 → 2,0186).
+Auf `t2` ist ES99 **+0,3231 [+0,0301, +0,5789]**, also signifikant *schlechter*. Die 2,32 nats
+„Tail-Gewinn" aus dem bedingten Tail-Mittel sind **marginal nicht vorhanden**: die Schwere der
+eigenen Extremfehler wird nicht kleiner.
+
+**Q4 — Auswahl-Effekt (A4).** Das bedingte Tail-Mittel zeigt überall große „Gewinne": −2,3223 /
+−2,2510 (`t1`), −2,2398 / −2,2909 (`t2`), −0,3407 / −0,5388 (`v1`), während das marginale ES bei
+denselben Paaren flach oder positiv ist. Selbst beim Fenster übertreibt es: −2,7198 gegen
+marginales ΔES99 −0,5312, −3,3520 gegen −1,2409. Das bedingte Tail-Mittel verzerrt also **in
+beide Richtungen** und darf nicht steuern; das marginale ES ist die ehrliche Zahl. Damit ist die
+Regressions-Erklärung aus Survey §15 nicht nur nachgerechnet, sondern mit der vorgeschlagenen
+Definition (eigener Tail je Arm) **gemessen**.
+
+**Q5 — Auflösung (A3).** Bei 128K (131 Positionen im ES99.9-Tail) sind die Intervalle halbseitig
+~0,2–0,5 nats breit: ES99.9 löst Effekte ab ~0,5 nats auf. Bei `v1` (4 Positionen im Tail) sind sie
+1,2–2,0 nats breit; ES99.9 ist dort nicht steuerbar, ES99 (49 Positionen) nur für große Effekte.
+
+**Q6 — kippt eine Entscheidung (A2/A5)?** **Keine.** Fenster gegen Grid: überall bestätigt, auch in
+der Schwere (ΔES99 −0,5312 [−0,7658, −0,2722] auf `t1`, −1,2409 [−1,5041, −0,9454] auf `t2`,
+−0,6810 [−0,9715, −0,1662] auf `v1`; ES99.9 ebenso unter 0). Zentrierung: bleibt draußen — unter der
+vorgeschlagenen Hierarchie erst recht, weil die Schwere marginal nicht sinkt. `v1` passende Tabelle:
+ΔES99 −0,2998 [−0,6549, +0,0140], ΔES99.9 −1,7754 [−3,1709, +0,2432], nicht auflösbar — wie zuvor.
+S verworfen, S2 bestanden: unverändert.
+
+**Verdict nach §5:** ES99 ist als Steuergröße **abgelehnt** (A2: ranggleich zu mean, also redundant,
+wie schon G1 mit ρ = 0,982 gefunden hat) und bleibt **Schwere-/Diagnosezahl**. ES99.9 ist **keine**
+Steuergröße (A1 nicht erfüllt, A3 nur ab 128K) und bleibt Extrem-Schwere-Bericht mit beigefügter
+Tail-Anzahl. Übernommen wird dagegen, was A4 festgelegt hat: **das bedingte Tail-Mittel wird als
+Steuerungssignal durch das marginale ES99/ES99.9 ersetzt** (das ändert S2 nicht am Tor, nur am
+Signal; eingetragen in Survey §13). p99 bleibt wie im Vorschlag sekundär. Mean KL bleibt Tor: es
+ist die einzige Kennzahl mit zertifizierter Endpunkt-Kalibrierung (G1).
 
 ## 8. Grenzen
 
-*(folgt mit §7)*
+- **Keine ES-Kalibrierung am zertifizierten Verlust.** Die G1-Roh-TSVs sind weg (Survey §13), die
+  Leiter „muss einen bekannten Verlust ablehnen" läuft für ES **nicht**. ES hat damit weniger
+  ausgewiesene Validierung als mean; wo die beiden sich nicht widersprechen (sie tun es nirgends),
+  gewinnt deshalb mean.
+- Ein Anker (fp16) je Inventar, KL top-64 (mehr tragen die TSVs nicht), ein Modell, eine Karte.
+- Bootstrap-Intervalle ohne Korrektur über 18 Vergleiche; Blöcke als unabhängig behandelt (32 bei
+  128K, 5 bei `v1`). Die Aussagen zu Rangfolgen gelten nur **innerhalb** eines Inventars.
+- ES99.9 hat bei `v1` 4 Positionen im Tail; jede Zahl dort steht und fällt mit einzelnen
+  Positionen.
+- Gemessen ist die Schwere der **KL-Abweichung gegen fp16**, nicht die Schwere von Endfehlern in
+  einer Aufgabe. Der Satz der Anregung („die Schwere der tatsächlich entstehenden Modellfehler
+  minimieren") ist damit nur indirekt geprüft.
+
 
 ## Dateien
 

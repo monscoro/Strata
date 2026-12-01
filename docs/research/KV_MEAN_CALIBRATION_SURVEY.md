@@ -376,9 +376,18 @@ nicht als Ersatz für T1/T2 oder H1–H5 und nicht als Default-Änderung. Ein Pr
 keine Mehrfachvalidierung. S bleibt verworfen: auch auf `t2` scheitert es an der Massen-Schwelle.
 
 **Für die Steuerung bedeutet das:** der Block-MSE und `tr(Q·D)` bleiben Diagnosen, nie Endpunkte
-(780× Elastizität, §11). Mittlere KL entscheidet, Tail-Mittel sagt *wo* gewonnen wird, und ein
+(780× Elastizität, §11). Mittlere KL entscheidet, das marginale ES sagt *wo* gewonnen wird, und ein
 Tail-Gewinn bei unauflösbarem Mittel führt nicht zum Einbau, sondern zur nächsten Frage — nach
 Selektivität (§7, Option e) oder nach dem Mechanismustest (§14).
+
+**Update (01.12.2026):** das Tail-Mittel als Steuerungssignal ist durch das **marginale ES99/ES99.9**
+ersetzt (eigener Tail je Arm), gemessen in `docs/bench-results/2026-12-01-kv-es/`. Das bedingte
+Tail-Mittel (Tail nach KL_B ausgewählt) zeigt Gewinne von −0,34 bis −2,32 nats, wo das marginale ES
+flach oder *schlechter* ist — es übertreibt selbst beim Fenster (−2,72 gegen marginales ΔES99
+−0,53) und darf nicht steuern. Damit ist die Regressions-Erklärung aus §15 auch mit der
+„eigener Tail je Arm"-Definition bestätigt. Das Tor bleibt das gepaarte Mittel: ES99 ist ranggleich
+zu mean (τ = 1,000 in allen vier Inventaren) und als Steuergröße redundant, ES99.9 löst bei 128K
+ab ~0,5 nats auf, bei 5.000 Positionen gar nicht.
 
 ## 14. Der Mechanismustest: erst messen, dann freeze
 
@@ -436,7 +445,10 @@ eigener Lauf, keine von uns geprüfte Literatur, und der beigefügte C++-Code is
 | Top-68/72-Puffer, diag(Q)-gewichtetes LSQ, fp8-Deskriptor, Split-Precision, Hysterese | **Vorschläge ohne Messung.** Das gewichtete LSQ berührt die gleiche (query-gewichtete) Fehlerenergie, die wir in §11 mit der Rotationsschranke und der 780×-Elastizität untersucht haben; die konkrete Schritt-Anpassung ist nicht gemessen. Nichts davon ändert den Default oder diesen PR. |
 
 **Was daraus folgt:** die Regressions-erklärung ist der wichtigste Punkt — sie begrenzt, was unser
-Tail-Mittel überhaupt bedeutet. Der Kausaltest bleibt M0/M1 (§14), jetzt mit Gerds 2×2-Variante
+Tail-Mittel überhaupt bedeutet. Mit dem marginalen ES (eigener Tail je Arm) ist sie am 01.12.2026
+nicht nur nachgerechnet, sondern **gemessen**: das bedingte Tail-Mittel zeigt −0,34 bis −2,32 nats
+„Gewinn", wo das marginale ES99/ES99.9 flach oder schlechter ist (`docs/bench-results/2026-12-01-kv-es/`).
+Der Kausaltest bleibt M0/M1 (§14), jetzt mit Gerds 2×2-Variante
 als Option. Alle literatur- oder modellbezogenen Behauptungen aus dem PDF bleiben extern und
 unverifiziert; keine davon ist als Befund in den PR übernommen.
 

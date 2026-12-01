@@ -75,7 +75,7 @@ def blocks_of(pairs: dict, width: int) -> list:
     """
     out = []
     for seg in sorted({s for s, _ in pairs}):
-        vals = [pairs[(s, p)] for p in sorted(p for s2, p in pairs if s2 == seg)]
+        vals = [pairs[(seg, p)] for p in sorted(p for s2, p in pairs if s2 == seg)]
         out.extend(np.asarray(vals[i:i + width], dtype=np.float64) for i in range(0, len(vals), width))
     return out
 
