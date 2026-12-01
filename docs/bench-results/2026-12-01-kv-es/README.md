@@ -60,10 +60,11 @@ Vorteil des Vorschlags und wird unten mitgeprüft (Q4).
 - **D2 — eigener Tail je Arm** (marginal, wie gefordert). KL-Support **top-64** (die veröffentlichte
   Definition; die TSVs tragen 64 Nachbarn). Die alten G1-Zahlen standen auf kl256 und sind
   niveaumäßig nicht vergleichbar.
-- **D3 — gepaartes Block-Bootstrap** für `ΔES = ES(A) − ES(B)`: Blöcke von 4096 aufeinanderfolgenden
-  Positionen je Segment (bei `v1` 1000 = ein ganzes Segment), mit Zurücklegen 2.000-mal resampelt,
-  Seed 20261201, Perzentil-95 %-Intervall. Dieselbe Konstruktion wie `tools/kv_k1.py` und der A/B
-  vom 25.11. (32 × 4096).
+- **D3 — gepaartes Non-overlapping Block-Bootstrap** für `ΔES = ES(A) − ES(B)`: **feste,
+  nicht überlappende** Blöcke von 4096 aufeinanderfolgenden Positionen je Segment (bei `v1` 1000 =
+  ein ganzes Segment), mit Zurücklegen 2.000-mal resampelt, Seed 20261201, Perzentil-95 %-Intervall.
+  Das ist **kein** Moving-Block-Bootstrap: die Blöcke sind disjunkt, es gibt keine überlappenden
+  Fenster. Dieselbe Konstruktion wie im A/B vom 25.11. (32 × 4096, 10.000 Resamples, Seed 20261125).
 - **D4 — p99 bleibt nearest-rank** (wie `tools/kv_criterion.py`). Wo in den Protokollen
   `np.quantile`-Zahlen stehen, bleiben sie als solche gekennzeichnet (der Unterschied ist klein,
   dokumentiert in der Replikation §9).
@@ -117,7 +118,7 @@ Kanonische Kurzfassung des Befunds: `docs/research/KV_TAIL_SEVERITY_FINDING.md`.
 
 Alle Zahlen aus `tools/kv_es.py` (Rohausdruck `Strata-data/bench/kv-es-live-2026-12-01.txt` und
 `kv-es-live-2026-12-01.json`, außerhalb Git). KL top-64 gegen fp16, eigener Tail je Arm, Intervalle
-aus dem gepaarten Block-Bootstrap (D3).
+aus dem gepaarten **Non-overlapping** Block-Bootstrap (D3).
 
 | Inventar | Arm | mean KL | p99 | ES99 (n) | ES99.9 (n) |
 |---|---|---:|---:|---:|---:|
@@ -143,8 +144,9 @@ liegt bei p99 und ES99.9, nicht bei ES99 gegen mean.
 **Q2 — bringt ES99.9 eigene Information?** Ja, es ordnet um (τ(ES99, ES99.9) = 1,000 / 0,333 /
 0,667 / 0,667) — aber jede dieser Umsortierungen liegt im Rauschen oder zeigt „schlechter":
 `t2` c gegen w −0,0217 [−0,4037, +0,3889], `t1` tslice gegen noc −0,0399 [−0,4141, +0,3175],
-`v1` c gegen w **+1,1995 [+0,0645, +3,7208]** (signifikant *schlechter*). Auflösend ist ES99.9 nur,
-wo es „schlechter" sagt.
+`v1` c gegen w **+1,1995 [+0,0645, +3,7208]** (im Intervall *schlechter*; dieses Intervall beruht auf
+nur fünf Blöcken und ist ein Hinweis, kein Test — siehe unten). Auflösend ist ES99.9 nur, wo es
+„schlechter" sagt.
 
 **Q3 — Schwere bei den Zentrierungs-Paaren (A1).** **Nicht erfüllt.** Marginales ES zeigt keinen
 Tail-Gewinn der Zentrierung: `t1` c gegen noc ΔES99 −0,0093 [−0,2869, +0,2688], ΔES99.9 −0,1226
@@ -165,12 +167,21 @@ Definition (eigener Tail je Arm) **gemessen**.
 ~0,2–0,5 nats breit: ES99.9 löst Effekte ab ~0,5 nats auf. Bei `v1` (4 Positionen im Tail) sind sie
 1,2–2,0 nats breit; ES99.9 ist dort nicht steuerbar, ES99 (49 Positionen) nur für große Effekte.
 
-**Q6 — kippt eine Entscheidung (A2/A5)?** **Keine.** Fenster gegen Grid: überall bestätigt, auch in
-der Schwere (ΔES99 −0,5312 [−0,7658, −0,2722] auf `t1`, −1,2409 [−1,5041, −0,9454] auf `t2`,
-−0,6810 [−0,9715, −0,1662] auf `v1`; ES99.9 ebenso unter 0). Zentrierung: bleibt draußen — unter der
-vorgeschlagenen Hierarchie erst recht, weil die Schwere marginal nicht sinkt. `v1` passende Tabelle:
-ΔES99 −0,2998 [−0,6549, +0,0140], ΔES99.9 −1,7754 [−3,1709, +0,2432], nicht auflösbar — wie zuvor.
-S verworfen, S2 bestanden: unverändert.
+**Vorsatz zu `v1` (fünf Blöcke).** Das Replikationsprotokoll hat den Block-Bootstrap bei `v1`
+bewusst **nicht** eingesetzt, weil 5.000 Positionen zu wenige Blöcke ergaben
+(`2026-11-29-q4u32w-replication/README.md` §2). Der ES-Lauf setzt ihn dort trotzdem ein — mit
+**fünf** Blöcken (einem je Segment). Fünf Resampling-Einheiten ergeben eine sehr grobe
+Perzentil-Intervalschätzung (5⁵ = 3.125 mögliche Blockmultisets); die `v1`-Intervalle sind deshalb
+**nur Andeutungen, keine Tests**. Keine Entscheidung in §5 stützt sich auf sie: A1 scheitert an
+`t1`/`t2` (32 Blöcke), A2 stützt sich auf die Rangfolgen (punktweise, ohne Bootstrap), A3 verlangt
+128K-Auflösung.
+
+**Q6 — kippt eine Entscheidung (A2/A5)?** **Keine.** Fenster gegen Grid: bestätigt, auch in der
+Schwere (ΔES99 −0,5312 [−0,7658, −0,2722] auf `t1`, −1,2409 [−1,5041, −0,9454] auf `t2`, je 32 Blöcke;
+auf `v1` −0,6810 [−0,9715, −0,1662] bei fünf Blöcken, also Andeutung). Zentrierung: bleibt draußen —
+unter der vorgeschlagenen Hierarchie erst recht, weil die Schwere marginal nicht sinkt. `v1` passende
+Tabelle: ΔES99 −0,2998 [−0,6549, +0,0140], ΔES99.9 −1,7754 [−3,1709, +0,2432], nicht auflösbar — wie
+zuvor. S verworfen, S2 bestanden: unverändert.
 
 **Verdict nach §5:** ES99 ist als Steuergröße **abgelehnt** (A2: ranggleich zu mean, also redundant,
 wie schon G1 mit ρ = 0,982 gefunden hat) und bleibt **Schwere-/Diagnosezahl**. ES99.9 ist **keine**
@@ -189,6 +200,11 @@ ist die einzige Kennzahl mit zertifizierter Endpunkt-Kalibrierung (G1).
 - Ein Anker (fp16) je Inventar, KL top-64 (mehr tragen die TSVs nicht), ein Modell, eine Karte.
 - Bootstrap-Intervalle ohne Korrektur über 18 Vergleiche; Blöcke als unabhängig behandelt (32 bei
   128K, 5 bei `v1`). Die Aussagen zu Rangfolgen gelten nur **innerhalb** eines Inventars.
+- **Terminologie:** das Verfahren heißt Non-overlapping Block Bootstrap (feste, nicht überlappende
+  Blöcke). Ältere Notizen im Baum nennen dieselbe Konstruktion „Moving-Block-Bootstrap"
+  (`tools/kv_k1.py`, `docs/bench-results/2026-11-03-*/`, `2026-11-10-merge-reeval/`) — die
+  Intervalle dort sind dieselben, nur der Name war falsch. Die Historie wird nicht umgeschrieben;
+  die Korrektur steht hier.
 - ES99.9 hat bei `v1` 4 Positionen im Tail; jede Zahl dort steht und fällt mit einzelnen
   Positionen.
 - Gemessen ist die Schwere der **KL-Abweichung gegen fp16**, nicht die Schwere von Endfehlern in
@@ -200,7 +216,7 @@ ist die einzige Kennzahl mit zertifizierter Endpunkt-Kalibrierung (G1).
 
 - `README.md`: diese Vorregistrierung und das Ergebnis.
 - `inventories.json`: die vier Inventare (Ordner, Anker, Arme, Paare, Blocklänge).
-- `../../../tools/kv_es.py`: das Werkzeug (ES, Block-Bootstrap, Rangfolgen).
+- `../../../tools/kv_es.py`: das Werkzeug (ES, Non-overlapping Block-Bootstrap, Rangfolgen).
 - `../../../terminal/tools/quant_quality.py`: trägt jetzt `expected_shortfall()` und den
   opt-in-Subcommand `es`; die bisherigen Subcommands und ihre Ausgaben sind unverändert.
 - Rohausdruck: `Strata-data/bench/kv-es-live-2026-12-01.json` (außerhalb Git).

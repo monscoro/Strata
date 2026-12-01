@@ -13,8 +13,9 @@ Skripte liegen im Repo (Pfade unten).
 Annahmeregeln), dann alles rückwirkend aus den vorhandenen Reihen gerechnet: `t1` (128K, 131.060
 Positionen), `t2` (zweiter 128K-Text, 131.055) und `v1` (natürlicher Text, 4.995). ES99/ES99.9
 exakt mit anteiliger Gewichtung an der Quantilgrenze, jeder Arm mit seinem **eigenen** Tail,
-Intervalle aus einem gepaarten Moving-Block-Bootstrap (4096er-Blöcke, 2.000 Resamples, Seed
-20261201). Die Harness trägt jetzt `expected_shortfall()` und einen opt-in Subcommand `es`.
+Intervalle aus einem gepaarten **Non-overlapping** Block-Bootstrap (feste, nicht überlappende
+Blöcke: 4096er-Blöcke, 2.000 Resamples, Seed 20261201). Die Harness trägt jetzt `expected_shortfall()`
+und einen opt-in Subcommand `es`.
 
 **Das wichtigste Ergebnis.** Euer Ansatz „jeder Arm definiert seinen eigenen Tail" ist der bessere
 Ansatz — und er nimmt unserem eigenen Tail-Befund die Grundlage. Für die Mittelwert-Kalibrierung
@@ -25,13 +26,20 @@ von −2,32 nats. Mit dem marginalen ES, also eurem Definitionsprinzip, sieht ma
 |---|---:|---:|---:|
 | t1 C − ohne C | −2,3223 | −0,0093 [−0,2869, +0,2688] | −0,1226 [−0,5394, +0,2930] |
 | t2 C − ohne C | −2,2398 | **+0,3231 [+0,0301, +0,5789]** | −0,0217 [−0,4037, +0,3889] |
-| v1 C − ohne C | −0,3407 | +0,0888 [−0,0083, +0,4265] | **+1,1995 [+0,0645, +3,7208]** |
+| v1 C − ohne C | −0,3407 | +0,0888 [−0,0083, +0,4265] | +1,1995 [+0,0645, +3,7208] (fünf Blöcke) |
 
 Die Zentrierung senkt die Schwere **ihrer eigenen** Extremfehler also nicht — auf `t2` ist ES99
 unter C signifikant schlechter. Der „Tail-Gewinn" war ein Auswahl-Effekt: der Tail wurde nach dem
 Vergleichsarm ausgewählt, und Positionen, die dort zufällig hoch liegen, fallen im anderen Arm zur
 Mitte zurück. Selbst beim Fenster, wo der Effekt echt ist, übertreibt das bedingte Tail-Mittel um
 das Zwei- bis Fünffache (−2,72 gegen marginales ΔES99 −0,53 auf `t1`, −3,35 gegen −1,24 auf `t2`).
+
+Zwei Einschränkungen zu den Intervallen, der Kollege hat sie zu Recht angemerkt: Das Verfahren ist
+ein **Non-overlapping** Block Bootstrap (feste, nicht überlappende Blöcke) — die Bezeichnung
+„Moving-Block" war falsch, sie ist korrigiert. Und bei `v1` gibt es nur **fünf** resampelbare
+Segmente, also fünf Blöcke; die `v1`-Intervalle sind entsprechend grob und **nur Andeutung, kein
+Test**. Keine der Aussagen unten stützt sich auf sie — der Befund trägt an `t1` und `t2` (32
+Blöcke), also bei 128K.
 
 **Zur Hierarchie.** Ein Punkt aus eurer Tabelle halten wir nach der Messung für nicht gedeckt:
 ES99 ordnet in **allen vier** Inventaren genauso wie die Mean-KL (Kendall τ = +1,000) — es ist als

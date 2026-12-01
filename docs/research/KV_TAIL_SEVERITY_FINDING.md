@@ -15,8 +15,9 @@ Schwere.
   **eigener Tail je Arm** (marginal). Kein neuer GPU-Lauf; TSVs, die schon auf der Platte lagen.
 - **Daten:** `t1` (cwe-128k, 131.060 Positionen), `t2` (cwe-128k, 131.055), `v1` (natürlicher Text,
   4.995). KL top-64 gegen fp16, wie in den veröffentlichten Paaren.
-- **Intervall:** gepaarter Moving-Block-Bootstrap (4096er-Blöcke, bei `v1` 1000 = Segment; 2.000
-  Resamples, Seed 20261201, Perzentil 95 %).
+- **Intervall:** gepaarter **Non-overlapping** Block-Bootstrap (feste, nicht überlappende Blöcke:
+  4096er-Blöcke, bei `v1` 1000 = Segment; 2.000 Resamples, Seed 20261201, Perzentil 95 %). Kein
+  Moving-Block-Bootstrap — die Blöcke sind disjunkt.
 - **Vor dem Lauf festgelegt:** Definitionen, Fragen und Annahmeregeln in
   `docs/bench-results/2026-12-01-kv-es/` (§§1–6, Commit `32c323d0a`).
 
@@ -27,9 +28,12 @@ Schwere.
 | v1 Fenster − Grid | −0,9274 | **−0,6810 [−0,9715, −0,1662]** | **−1,0814 [−2,3320, −0,4811]** |
 | t1 C − noc | −2,3223 | −0,0093 [−0,2869, +0,2688] | −0,1226 [−0,5394, +0,2930] |
 | t2 C − w | −2,2398 | **+0,3231 [+0,0301, +0,5789]** | −0,0217 [−0,4037, +0,3889] |
-| v1 C − w | −0,3407 | +0,0888 [−0,0083, +0,4265] | **+1,1995 [+0,0645, +3,7208]** |
+| v1 C − w | −0,3407 | +0,0888 [−0,0083, +0,4265] | +1,1995 [+0,0645, +3,7208] (fünf Blöcke, Hinweis) |
 
-Positive Werte = A ist schlechter. Fett = Intervall schließt 0 aus.
+Positive Werte = A ist schlechter. Fett = Intervall schließt 0 aus. Die `v1`-Zeile ruht auf **fünf**
+Resampling-Einheiten (einem Block je Segment) und ist deshalb **kein Test**, sondern ein Hinweis; das
+Replikationsprotokoll hatte den Block-Bootstrap bei `v1` bewusst nicht eingesetzt
+(`2026-11-29-q4u32w-replication/README.md` §2). Keine Aussage dieses Befundes stützt sich auf sie.
 
 ## Warum das Survey §15 bestätigt und nicht widerlegt
 
@@ -60,6 +64,8 @@ bedingte Tail-Mittel um das Zwei- bis Fünffache (−2,72 gegen −0,53; −3,35
 Keine neuen Läufe; kein zertifizierter Verlusttest für ES; ein Modell, eine Karte; nur
 Rangaussagen **innerhalb** eines Inventars; Bootstrap ohne Korrektur über 18 Vergleiche. Gemessen
 ist die Schwere der **KL-Abweichung gegen fp16**, nicht die Schwere von Endfehlern in einer Aufgabe.
+Der Bootstrap ist ein **Non-overlapping** Block Bootstrap (feste, nicht überlappende Blöcke); die
+`v1`-Intervalle beruhen auf fünf Blöcken und sind Andeutung, nicht Test.
 
 ## Reproduktion
 

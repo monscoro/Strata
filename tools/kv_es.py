@@ -8,8 +8,9 @@ This tool works only from TSVs already on disk (no GPU, no new measurement) and 
 
   1. per arm: mean KL, p99, ES99, ES99.9 with the tail counts (exact empirical ES, fractional weight
      at the quantile boundary),
-  2. per pair A - B: the difference of the two marginal ES values with a paired moving-block
-     bootstrap percentile CI (blocks of N consecutive positions, resampled with replacement),
+  2. per pair A - B: the difference of the two marginal ES values with a paired *non-overlapping*
+     block bootstrap percentile CI (fixed, disjoint blocks of N consecutive positions, resampled
+     with replacement; 2,000 resamples, seed 20261201),
   3. the same pair's conditioned tail (tail selected by B's KL) for the regression-to-mean check,
   4. the arms' ranking by mean / p99 / ES99 / ES99.9 and Kendall's tau between the rankings.
 
@@ -70,8 +71,9 @@ def kendall_tau(xs: list[float], ys: list[float]) -> float:
 def blocks_of(pairs: dict, width: int) -> list:
     """Consecutive (kl_a, kl_b) rows within a segment, `width` at a time, in position order.
 
-    Blocks are float64 arrays of shape (len, 2) so the bootstrap concatenates arrays instead of
-    building Python lists per resample.
+    Fixed, *non-overlapping* blocks (the block bootstrap of the 2026-11-25 A/B: disjoint slices of
+    the position series, not a moving window).  Blocks are float64 arrays of shape (len, 2) so the
+    bootstrap concatenates arrays instead of building Python lists per resample.
     """
     out = []
     for seg in sorted({s for s, _ in pairs}):
@@ -81,7 +83,7 @@ def blocks_of(pairs: dict, width: int) -> list:
 
 
 def es_diff_bootstrap(blocks: list, alpha: float, resamples: int, seed: int) -> dict:
-    """Paired moving-block bootstrap for ES(A) - ES(B): each arm keeps its own tail in every resample."""
+    """Paired non-overlapping block bootstrap for ES(A) - ES(B): each arm keeps its own tail per resample."""
     rng = random.Random(seed)
     n = len(blocks)
     diffs = []

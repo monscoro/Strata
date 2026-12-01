@@ -10,9 +10,10 @@ which the arm is worse than the reference.
 
 Usage: python tools/kv_k1.py --ref int8.tsv --run a.tsv [--run b.tsv ...] [--kl-topk 256]
 
-`--block N` replaces the position-level normal approximation with a moving-block bootstrap:
-consecutive positions of a segment are grouped N at a time (the last block of a segment is
-shorter), and the blocks are resampled with replacement (2,000 resamples, seed 20261103). It is
+`--block N` replaces the position-level normal approximation with a *non-overlapping* block
+bootstrap: consecutive positions of a segment are grouped N at a time (the last block of a segment is
+shorter), and the blocks are resampled with replacement (2,000 resamples, seed 20261103). The blocks
+are fixed and disjoint - there is no overlapping (moving) window. It is
 what a single-segment run needs - positions of one document are not independent, so a
 position-level SEM is too narrow. Off by default: without `--block` the numbers are the ones
 every earlier K1 table printed.
@@ -63,9 +64,9 @@ def main():
     ap.add_argument("--run", action="append", required=True)
     ap.add_argument("--kl-topk", type=int, default=256)
     ap.add_argument("--block", type=int, default=0, metavar="N",
-                    help=("moving-block bootstrap over blocks of N consecutive positions within a segment "
-                          f"({BOOT_RESAMPLES} resamples, seed {BOOT_SEED}); 0 = off (the position-level normal "
-                          "approximation, as in every earlier K1 table)"))
+                    help=("non-overlapping block bootstrap over fixed, disjoint blocks of N consecutive positions "
+                          f"within a segment ({BOOT_RESAMPLES} resamples, seed {BOOT_SEED}); 0 = off (the "
+                          "position-level normal approximation, as in every earlier K1 table)"))
     ap.add_argument("--json")
     a = ap.parse_args()
     ref = qq.read_run(a.ref)
