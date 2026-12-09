@@ -5,6 +5,9 @@
 // 2. Q4_0 quantization and packing (32 values per block, 18 bytes) bitwise vs host reference.
 // 3. kv_append_q4_step and kv_gather_q4_step through paged pool against host reference.
 // 4. Invariance of dot products under Walsh-Hadamard rotation: (H*q) . (H*k) == q . k.
+// 5. The shear: the uniform grid with a per-block offset, bitwise vs the host reference.
+// 6. q4u32: the uniform grid with a fitted step, bitwise vs the host reference; the fit is not worse
+//    than stock on the +-max tie, zero and outlier blocks.
 
 #include "strata/kernels/f16_bits.hpp"
 #include "strata/kernels/kv_q4.hpp"
@@ -63,13 +66,14 @@ void fwht256_host_reference(float* x) {
 
 // Host reference for Q4_0 quantization of 32 elements (1 block)
 void quantize_block_q4_0_host(const float* x, k::block_q4_0& blk) {
-    float amax = 0.0f;
-    float max_val = 0.0f;
-    for (int i = 0; i < 32; ++i) {
-        const float v = x[i];
-        if (amax < std::fabs(v)) {
-            amax = std::fabs(v);
-            max_val = v;
+    float amax = std::fabs(x[0]);
+    float max_val = x[0];
+    for (int i = 1; i < 32; ++i) {
+        const float a = std::fabs(x[i]);
+        // the device resolves a |x| tie to the larger value, so all lanes agree on the scale
+        if (a > amax || (a == amax && x[i] > max_val)) {
+            amax = a;
+            max_val = x[i];
         }
     }
     const float d = max_val / -8.0f;
@@ -87,18 +91,81 @@ void quantize_block_q4_0_host(const float* x, k::block_q4_0& blk) {
     }
 }
 
-// The shear's host reference (docs/bench-results/2026-11-11-shear-codec/): the uniform grid with a
-// per-block offset, i.e. the rule the device writes (kv_q4.cu's q4u_group) and the harness models
-// (tools/kv_affine_price.py).  The grid covers the block (o = min, s = (max-min)/15) and then
-// `passes` rounds of "assign the codes, solve the centred least squares for (o, s)".  The sums run
-// in the device's order -- the XOR butterfly, v[i] += v[i^o] for o = 16, 8, 4, 2, 1 -- so the
-// comparison against the device can be bitwise.
-static void shear_butterfly_add(float* v, int o) {
+// The device's XOR-butterfly reduction over a 32-value block: v[i] += v[i ^ o] for o = 16, 8, 4, 2, 1,
+// all lanes at once.  The shear's fit and the q4_0 least-squares fit both sum in this order, so their
+// blocks compare bitwise.
+static void block_butterfly_add(float* v, int o) {
     float tmp[32];
     for (int i = 0; i < 32; ++i) tmp[i] = v[i] + v[i ^ o];
     for (int i = 0; i < 32; ++i) v[i] = tmp[i];
 }
 
+// Block SSE at the scale the reader uses (the stored fp16).
+double block_sse(const float* x, const k::block_q4_0& blk) {
+    const float d = k::f32_from_f16(blk.d);
+    double sse = 0.0;
+    for (int i = 0; i < 32; ++i) {
+        const int j = i < 16 ? i : i - 16;
+        const int code = i < 16 ? (blk.qs[j] & 0x0F) : (blk.qs[j] >> 4);
+        const double rec = (double) ((float) (code - 8) * d);
+        const double e = rec - (double) x[i];
+        sse += e * e;
+    }
+    return sse;
+}
+
+// Host reference for the fitted q4_0 grid (`--kv q4u32`, kv_q4.cu's q4u_ls_group): the stock block,
+// then one least-squares pass over its own codes.  The fitted scale is rounded to fp16 before the codes
+// are assigned again, because the reader reconstructs with that fp16 scale.  The sums use the device's
+// butterfly order, so the blocks compare bitwise.
+void quantize_block_q4_0_ls_host(const float* x, k::block_q4_0& blk) {
+    float amax = std::fabs(x[0]);
+    float mval = x[0];
+    for (int i = 1; i < 32; ++i) {
+        const float a = std::fabs(x[i]);
+        if (a > amax || (a == amax && x[i] > mval)) {
+            amax = a;
+            mval = x[i];
+        }
+    }
+    float d = mval / -8.0f;
+    float id = d != 0.0f ? 1.0f / d : 0.0f;
+    int qc[32];
+    for (int i = 0; i < 32; ++i) {
+        const int q = (int) (x[i] * id + 8.5f);
+        qc[i] = std::min(15, std::max(0, q));
+    }
+    float num[32], den[32];
+    for (int i = 0; i < 32; ++i) {
+        const float l = (float) (qc[i] - 8);
+        num[i] = l * x[i];
+        den[i] = l * l;
+    }
+    for (int o = 16; o > 0; o >>= 1) {
+        block_butterfly_add(num, o);
+        block_butterfly_add(den, o);
+    }
+    if (den[0] > 0.0f) {
+        const float d_ls = num[0] / den[0];
+        if (d_ls != 0.0f && (d_ls < 0.0f) == (d < 0.0f)) {
+            d = k::f32_from_f16(k::f16_from_f32(d_ls));
+            id = d != 0.0f ? 1.0f / d : 0.0f;
+            for (int i = 0; i < 32; ++i) {
+                const int q = (int) (x[i] * id + 8.5f);
+                qc[i] = std::min(15, std::max(0, q));
+            }
+        }
+    }
+    blk.d = k::f16_from_f32(d);
+    for (int i = 0; i < 16; ++i) {
+        blk.qs[i] = (uint8_t) (qc[i] | (qc[i + 16] << 4));
+    }
+}
+
+// The shear's host reference (docs/bench-results/2026-11-11-shear-codec/): the uniform grid with a
+// per-block offset, i.e. the rule the device writes (kv_q4.cu's q4u_group) and the harness models
+// (tools/kv_affine_price.py).  The grid covers the block (o = min, s = (max-min)/15) and then
+// `passes` rounds of "assign the codes, solve the centred least squares for (o, s)".
 void quantize_block_shear_host(const float* x, k::block_q4_0z& blk, int passes) {
     float lo = x[0], hi = x[0];
     for (int i = 1; i < 32; ++i) {
@@ -110,7 +177,7 @@ void quantize_block_shear_host(const float* x, k::block_q4_0z& blk, int passes) 
     float off = lo;                      // the grid's left end
     float sx[32];
     for (int i = 0; i < 32; ++i) sx[i] = x[i];
-    for (int o = 16; o > 0; o >>= 1) shear_butterfly_add(sx, o);
+    for (int o = 16; o > 0; o >>= 1) block_butterfly_add(sx, o);
     for (int pass = 0; pass < passes; ++pass) {
         float sc[32], sc2[32], scx[32];
         const float inv = 1.0f / s;   // the device and the harness multiply by the reciprocal
@@ -122,9 +189,9 @@ void quantize_block_shear_host(const float* x, k::block_q4_0z& blk, int passes) 
             scx[i] = (float) c * x[i];
         }
         for (int o = 16; o > 0; o >>= 1) {
-            shear_butterfly_add(sc, o);
-            shear_butterfly_add(sc2, o);
-            shear_butterfly_add(scx, o);
+            block_butterfly_add(sc, o);
+            block_butterfly_add(sc2, o);
+            block_butterfly_add(scx, o);
         }
         constexpr float n = 32.0f;
         const float cm = sc[0] / n;        // mean(code)
@@ -557,6 +624,109 @@ int main() {
         cudaFree(d_shids);
         cudaFree(d_shk);
         cudaFree(d_shv);
+    }
+
+    // -------------------------------------------------------------
+    // Test 6: q4u32 -- the uniform grid with the fitted step (kUniformLs)
+    //   The writer's blocks bitwise against the host reference, and the fit never worse than the
+    //   stock block on the hand-built edge cases (the +-max tie, zero, one outlier).
+    // -------------------------------------------------------------
+    std::printf("[6/6] q4u32: the fitted q4_0 writer against the host reference...\n");
+    {
+        struct EdgeCase { const char* name; float x[32]; };
+        std::vector<EdgeCase> edge;
+        {
+            EdgeCase c; c.name = "+-max tie";
+            c.x[0] = -1.0f; c.x[1] = 1.0f;
+            int n = 2;
+            for (int k = -7; k <= 7; ++k) c.x[n++] = 0.125f * k;
+            for (int k = -8; k <= 6; ++k) c.x[n++] = 0.125f * k;
+            edge.push_back(c);
+        }
+        {
+            EdgeCase c; c.name = "all zero";
+            for (int i = 0; i < 32; ++i) c.x[i] = 0.0f;
+            edge.push_back(c);
+        }
+        {
+            EdgeCase c; c.name = "one outlier";
+            for (int i = 0; i < 32; ++i) c.x[i] = 0.01f * (float) (i - 16);
+            c.x[7] = 3.0f;
+            edge.push_back(c);
+        }
+        long worse = 0;
+        for (const auto& c : edge) {
+            k::block_q4_0 stock, fit;
+            quantize_block_q4_0_host   (c.x, stock);
+            quantize_block_q4_0_ls_host(c.x, fit);
+            const double e_stock = block_sse(c.x, stock);
+            const double e_fit   = block_sse(c.x, fit);
+            if (e_fit > e_stock * (1.0 + 1e-6)) {
+                std::printf("  WORSE on %s: stock %.9f  fit %.9f\n", c.name, e_stock, e_fit);
+                ++worse;
+            }
+        }
+        if (worse > 0) {
+            std::fprintf(stderr, "FAIL: the fitted writer is worse than stock on %ld edge cases\n", worse);
+            ++g_fail;
+        } else {
+            std::printf("  -> the fit is not worse than stock on the %zu edge cases (OK)\n", edge.size());
+        }
+
+        // the device: the same rows Test 3 filled, written with the fitted mode
+        uint8_t* d_uk = dalloc<uint8_t>(pool_bytes);
+        uint8_t* d_uv = dalloc<uint8_t>(pool_bytes);
+        for (int n = 0; n < n_fill; ++n) {
+            const int pos = positions[n];
+            int32_t hstep[k::kStepCount] = {pos, pos + 1, 0, 0};
+            ck(cudaMemcpy(d_step, hstep, sizeof(hstep), cudaMemcpyHostToDevice), "memcpy step");
+            ck(cudaMemcpy(d_kcur, host_k[pos].data(), host_k[pos].size() * sizeof(float), cudaMemcpyHostToDevice), "memcpy k");
+            ck(cudaMemcpy(d_vcur, host_v[pos].data(), host_v[pos].size() * sizeof(float), cudaMemcpyHostToDevice), "memcpy v");
+            k::kv_append_q4_step(d_uk, d_uv, d_table, d_step, d_kcur, d_vcur, s, nullptr, nullptr, k::Q4Mode::kUniformLs);
+            ck(cudaDeviceSynchronize(), "kv_append_q4_step (q4u32)");
+        }
+        std::vector<uint8_t> h_uk(pool_bytes), h_uv(pool_bytes);
+        ck(cudaMemcpy(h_uk.data(), d_uk, pool_bytes, cudaMemcpyDeviceToHost), "d2h k");
+        ck(cudaMemcpy(h_uv.data(), d_uv, pool_bytes, cudaMemcpyDeviceToHost), "d2h v");
+
+        long ubad = 0;
+        for (int n = 0; n < n_fill; ++n) {
+            const int pos = positions[n];
+            for (int is_v = 0; is_v < 2; ++is_v) {
+                for (int h = 0; h < H; ++h) {
+                    const long long page = (long long) table[pos / P];
+                    const long long row = (page * H + h) * P + (pos % P);
+                    const uint8_t* pp = (is_v ? h_uv.data() : h_uk.data()) + row * bytes_per_head;
+                    const float* raw = (is_v ? host_v[pos].data() : host_k[pos].data()) + h * D;
+                    for (int b = 0; b < blocks_per_head; ++b) {
+                        k::block_q4_0 hb;
+                        quantize_block_q4_0_ls_host(raw + b * 32, hb);
+                        const k::block_q4_0* gb = reinterpret_cast<const k::block_q4_0*>(pp) + b;
+                        if (std::memcmp(&hb, gb, sizeof(k::block_q4_0)) != 0) {
+                            if (ubad == 0) {
+                                std::printf("MISMATCH (q4u32) at n=%d, pos=%d, is_v=%d, h=%d, b=%d\n", n, pos, is_v, h, b);
+                                std::printf("  host blk.d = 0x%04x (%f), gpu blk.d = 0x%04x (%f)\n",
+                                            hb.d, k::f32_from_f16(hb.d), gb->d, k::f32_from_f16(gb->d));
+                                std::printf("  host qs: ");
+                                for (int i = 0; i < 16; ++i) std::printf("%02x ", hb.qs[i]);
+                                std::printf("\n  gpu  qs: ");
+                                for (int i = 0; i < 16; ++i) std::printf("%02x ", gb->qs[i]);
+                                std::printf("\n");
+                            }
+                            ++ubad;
+                        }
+                    }
+                }
+            }
+        }
+        if (ubad > 0) {
+            std::fprintf(stderr, "FAIL: %ld q4u32 blocks differ from the host reference\n", ubad);
+            ++g_fail;
+        } else {
+            std::printf("  -> All q4u32 pool blocks bitwise equal to the host reference (OK)\n");
+        }
+        cudaFree(d_uk);
+        cudaFree(d_uv);
     }
 
     cudaFree(d_src);

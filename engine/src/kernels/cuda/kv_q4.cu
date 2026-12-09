@@ -263,7 +263,8 @@ __device__ __forceinline__ uint16_t q4u_ls_group(float x, int lane, uint8_t& byt
     if (den > 0.0f) {
         const float d_ls = num / den;
         if (d_ls != 0.0f && (d_ls < 0.0f) == (d < 0.0f)) {
-            d = d_ls;
+            // the reader reconstructs with the fp16 scale, so assign the codes at that same precision
+            d = f32_from_f16(f16_from_f32(d_ls));
             const float id2 = d != 0.0f ? 1.0f / d : 0.0f;
             const int q2 = __float2int_rz(x * id2 + 8.5f);
             const uint8_t qc2 = (uint8_t) (q2 < 0 ? 0 : (q2 > 15 ? 15 : q2));
