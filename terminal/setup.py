@@ -8529,13 +8529,22 @@ def kv_check_config(cfg_path: Path) -> None:
         return args[args.index(flag) + 1] if flag in args and args.index(flag) + 1 < len(args) else None
     named = val("--kv")
     window = env.get("STRATA_KV_WINDOW") == "1"
-    # A config setup wrote leaves --kv out where the engine picks the format itself: q4u32 with the exact-cell
-    # window above 8K on gfx12 in a q4u32 build (the window env beside the absent flag names that arm).  Without
-    # the env the engine's own default is not in the file - the report keeps the release's 8-bit reading and the
-    # mode line below says what it cannot see.
-    kv = named or ("q4u32" if window else "int8")
     ctx_raw = val("--max-context")
     ctx = int(ctx_raw) if (ctx_raw or "").isdigit() else None
+    # A config setup wrote leaves --kv out where the engine picks the format itself: q4u32 with the exact-cell
+    # window above 8K on gfx12 in a q4u32 build (the window env beside the absent flag names that arm), and
+    # fp16 up to 8K (the engine default there; setup names fp16 only by leaving the flag out, except on a
+    # low-VRAM card where the Track-6A rule names int8 explicitly).  Without the env and above 8K the engine's
+    # own default is not in the file - the report keeps the release's 8-bit reading and the mode line below
+    # says what it cannot see.
+    if named:
+        kv = named
+    elif window and (ctx is None or ctx > 8192):
+        kv = "q4u32"
+    elif ctx is not None and ctx <= 8192:
+        kv = "fp16"
+    else:
+        kv = "int8"
     resident = "--kv-resident" in args
     s = env.get("STRATA_KV_WINDOW_S"); r = env.get("STRATA_KV_WINDOW_R"); b = env.get("STRATA_KV_WINDOW_BATCH")
     print(f"\n  {cfg_path.name}")
@@ -8582,6 +8591,10 @@ def kv_check_config(cfg_path: Path) -> None:
     elif kv == "k8v4":
         bits = 6.375
         note = "hybrid: INT8 K + 4-bit V, 816 B/cell"
+    elif kv in ("fp8", "k8v8"):
+        bits = 8.25
+        note = ("E4M3 bytes in the INT8 layout (one fp16 scale per 64 values)" if kv == "fp8"
+                else "INT8 K and V (the other families' format)")
     elif kv == "fp16":
         bits = 16.5
         note = "no quantization at all"
@@ -10417,13 +10430,13 @@ def local_engine_build() -> Path | None:
 
 
 def local_installed_engine() -> Path | None:
-    """A self-built engine to use instead of the ready-made download, when the person asked for one
-    (--prefer-self-build / STRATA_PREFER_SELF_BUILD, or the window choice's automatic build).  Searched in this order:
+    """A self-built engine to use instead of the ready-made download.  On this branch a build that sits in the
+    tree is preferred by default (wants_self_build); an explicit --prebuilt or STRATA_PREFER_RELEASE=1 keeps the
+    ready-made engine instead.  Searched in this order:
       1. STRATA_SELF_BUILD_DIR (explicit)
       2. engine/     when its BUILD.json says source == "local"
       3. the newest build-hip*/ folder (terminal/ or the top of the checkout)
-    None when no self-built engine is found.  A build that merely sits in the tree is never used without the
-    opt-in: the default path stays the release's ready-made engine."""
+    None when no self-built engine is found."""
     asked = os.environ.get("STRATA_SELF_BUILD_DIR")
     if asked and (Path(asked) / EXE).is_file():
         return Path(asked)
@@ -10677,10 +10690,9 @@ def engine_step(a, gpu, hip, amd, cuda_tk, vision, kv=None):
         return control_engine_step(gpu, vision)
     llama = llama_override()
     ok(f"llama.cpp {LLAMA_CPP_COMMIT[:7]} (gguf-py, ggml, mtmd)")
-    # a self-built engine is a choice, not a side effect: --engine-dir / STRATA_ENGINE_DIR names one, and
-    # --prefer-self-build / STRATA_PREFER_SELF_BUILD picks the newest build that sits in the tree.  Without that
-    # opt-in the default path stays the release's ready-made engine (CONTRIBUTING.md).  An explicit --prebuilt
-    # wins over the automatic choice.  The window choices (q4u32w, q4lm8v) need a build from this tree; they pick
+    # a self-built engine in the tree takes precedence on this branch (wants_self_build): --engine-dir /
+    # STRATA_ENGINE_DIR names one explicitly, and an explicit --prebuilt (or STRATA_PREFER_RELEASE=1) keeps the
+    # ready-made engine instead.  The window choices (q4u32w, q4lm8v) need a build from this tree; they pick
     # one by itself below, because the ready-made engine carries no exact-cell window.
     local = getattr(a, "engine_dir", None) or os.environ.get("STRATA_ENGINE_DIR")
     if not local and wants_self_build(a):
@@ -10699,6 +10711,12 @@ def engine_step(a, gpu, hip, amd, cuda_tk, vision, kv=None):
     if local:
         eng = install_local_engine(Path(local), gpu, hip, llama, vision)
         meta = json.loads((eng / "BUILD.json").read_text(encoding="utf-8"))
+        if kv_needs_own_engine(kv, meta.get("flavor")):
+            # the same refusal as on the ready-made path below: a local build without the q4u32 flavor (e.g. an
+            # upstream build named by --engine-dir) would refuse the format at start, so setup must not write it
+            fail(f"{kv} is a format of this tree's engine (0.1.80-q4u32), and the engine here is "
+                 + (f"a {meta.get('flavor')} build" if meta.get("flavor") else "an upstream build, which has no such mode"),
+                 "name another format (--kv int8), or use an engine built from this tree: --engine-dir <the build folder>")
         return llama, eng, meta, meta.get("lib_dirs") or [], gpu, vision
     if hip and WIN:                                    # AMD on Windows: the ready-made HIP engine (no compiler)
         eng = None if a.build else get_prebuilt_hip(a.prebuilt, gpu)
@@ -10732,8 +10750,7 @@ def engine_step(a, gpu, hip, amd, cuda_tk, vision, kv=None):
         # start ("--kv must be fp16, int8, q4_0 or k8v4"), and a config that cannot start is written here instead
         fail(f"{kv} is a format of this tree's engine (0.1.80-q4u32), and the engine here is "
              + (f"a {meta.get('flavor')} build" if meta.get("flavor") else "an upstream build, which has no such mode"),
-             "name another format (--kv int8), or use an engine built from this tree: --engine-dir <the build folder>, "
-             "or --prefer-self-build with a build in this tree")
+             "name another format (--kv int8), or use an engine built from this tree: --engine-dir <the build folder>")
     if hip and WIN:                                    # the ready-made engine's rocm/bin, first on the engine's PATH
         lib_dirs = [str(d) for d in hip_lib_dirs(eng)]
     else:
@@ -15689,8 +15706,9 @@ def main() -> int:
                     default=os.environ.get("STRATA_PREFER_SELF_BUILD") == "1",
                     help="use an engine built from this tree (STRATA_SELF_BUILD_DIR, engine/ marked local, or the "
                          "newest build-hip*/) instead of the ready-made download, even when the model does not need "
-                         "the exact-cell window; STRATA_PREFER_SELF_BUILD=1 does the same. Without this opt-in a "
-                         "build that merely sits in the tree is left alone, and an explicit --prebuilt still wins")
+                         "the exact-cell window; STRATA_PREFER_SELF_BUILD=1 does the same. On this branch that is "
+                         "already the default when a build sits in the tree; an explicit --prebuilt (or "
+                         "STRATA_PREFER_RELEASE=1) keeps the ready-made engine instead")
     ap.add_argument("--check", action="store_true", help="only check this PC and exit")
     ap.add_argument("--kv-check", metavar="CONFIG", nargs="?", const="auto", default=None,
                     help="check a Strata config's KV cache settings: --kv mode, STRATA_KV_WINDOW env and the "

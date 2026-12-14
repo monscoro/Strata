@@ -762,7 +762,7 @@ class KVCheckConfig(unittest.TestCase):
     is not a dead pair there.  A config without --kv is the engine's own default (setup's gfx12 write): the
     window env beside the absent flag reads as the q4u32 arm."""
 
-    def check(self, kv, resident=True, version="0.1.63", window=True):
+    def check(self, kv, resident=True, version="0.1.63", window=True, ctx=131072):
         with tempfile.TemporaryDirectory() as d:
             eng = Path(d) / "engine"
             eng.mkdir()
@@ -770,7 +770,7 @@ class KVCheckConfig(unittest.TestCase):
             exe.write_bytes(b"")
             (eng / "BUILD.json").write_text(json.dumps({"version": version}))
             p = Path(d) / "strata-test.json"
-            args = ["--max-context", "131072"] + (["--kv", kv] if kv else []) + \
+            args = ["--max-context", str(ctx)] + (["--kv", kv] if kv else []) + \
                    (["--kv-resident", "32768"] if resident else [])
             env = {"STRATA_KV_WINDOW": "1"} if window else {}
             p.write_text(json.dumps({"args": args, "env": env, "exe": str(exe)}))
@@ -823,6 +823,21 @@ class KVCheckConfig(unittest.TestCase):
         out = self.check("q4u32", resident=False)
         self.assertIn("engine starts:  yes", out)
         self.assertIn("OK: window active", out)
+
+    def test_fp8_and_k8v8_are_known_modes(self):
+        for kv in ("fp8", "k8v8"):
+            out = self.check(kv)
+            self.assertIn("8.25/cell", out, kv)
+            self.assertNotIn("unknown mode", out, kv)
+            self.assertIn("engine starts:  yes", out, kv)
+
+    def test_an_unnamed_config_up_to_8k_reads_as_fp16_not_q4u32(self):
+        # the engine's default is fp16 up to 8K even with the window env set: the env is ignored there, not a dead pair
+        out = self.check(None, ctx=4096)
+        self.assertIn("read it as fp16", out)
+        self.assertIn("fp16", out)
+        self.assertNotIn("DEAD PAIR", out)
+        self.assertIn("engine starts:  yes", out)
 
 
 class SmallCardTip(unittest.TestCase):
