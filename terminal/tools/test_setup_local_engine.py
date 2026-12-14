@@ -87,14 +87,15 @@ class SelfInstall(unittest.TestCase):
 
 
 class OptIn(unittest.TestCase):
-    """A build that sits in the tree is used only when the person asked for it, and never over --prebuilt."""
+    """On this private branch a build that sits in the tree takes precedence by default (b5b881b86);
+    an explicit --prebuilt, or STRATA_PREFER_RELEASE=1, keeps the ready-made engine instead."""
 
     @staticmethod
     def args(**kw):
         return argparse.Namespace(**kw)
 
     def setUp(self):
-        self.saved = {k: os.environ.pop(k, None) for k in ("STRATA_PREFER_SELF_BUILD", "STRATA_SELF_BUILD_DIR")}
+        self.saved = {k: os.environ.pop(k, None) for k in ("STRATA_PREFER_SELF_BUILD", "STRATA_SELF_BUILD_DIR", "STRATA_PREFER_RELEASE")}
 
         def restore():
             for key, value in self.saved.items():
@@ -102,15 +103,13 @@ class OptIn(unittest.TestCase):
                     os.environ[key] = value
         self.addCleanup(restore)
 
-    def test_a_build_in_the_tree_is_left_alone_without_the_opt_in(self):
-        self.assertFalse(setup.wants_self_build(self.args()))
+    def test_a_build_in_the_tree_wins_by_default_on_this_branch(self):
+        self.assertTrue(setup.wants_self_build(self.args()))
         self.assertTrue(setup.wants_self_build(self.args(prefer_self_build=True)))
 
-    def test_the_environment_asks_the_same_way(self):
-        with mock.patch.dict(os.environ, {"STRATA_PREFER_SELF_BUILD": "1"}):
-            self.assertTrue(setup.wants_self_build(self.args()))
-        with mock.patch.dict(os.environ, {"STRATA_SELF_BUILD_DIR": "D:/build"}):
-            self.assertTrue(setup.wants_self_build(self.args()))
+    def test_the_release_environment_keeps_the_ready_made_engine(self):
+        with mock.patch.dict(os.environ, {"STRATA_PREFER_RELEASE": "1"}):
+            self.assertFalse(setup.wants_self_build(self.args()))
 
     def test_an_explicit_prebuilt_wins_over_the_self_build(self):
         self.assertFalse(setup.wants_self_build(self.args(prefer_self_build=True, prebuilt_given=True)))
